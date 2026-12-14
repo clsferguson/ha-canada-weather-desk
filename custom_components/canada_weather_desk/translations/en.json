@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Canada Weather Desk",
+        "description": "Install the dashboard card. Google Pollen is off by default and can be enabled in the integration's options."
+      }
+    },
+    "abort": {"already_configured": "Canada Weather Desk is already set up."}
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optional Google Pollen forecast",
+        "description": "Pollen uses the latitude and longitude on your weather card. The key stays on Home Assistant. Leave the API key field blank to keep your saved key.",
+        "data": {"pollen_enabled": "Enable Google Pollen", "api_key": "Google Pollen API key"}
+      }
+    },
+    "error": {"missing_key": "Enter a Google Pollen API key."}
+  }
+}

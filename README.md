@@ -11,10 +11,30 @@ A Home Assistant dashboard card for Environment Canada forecasts. It combines de
 
 ## Installation
 
-1. Set up the [Environment Canada integration](https://www.home-assistant.io/integrations/environment_canada/) in Home Assistant and find its weather entity.
-2. In Home Assistant Marketplace, use **Add from link** and enter `https://github.com/clsferguson/ha-canada-weather-desk`. In HACS, add that URL under **Custom repositories** and choose **Dashboard**.
-3. Download **Canada Weather Desk**. Reload the dashboard to load its JavaScript resource.
-4. Add **Canada Weather Desk** to your dashboard and select your weather entity. You can also add the card using YAML.
+1. Set up the [Environment Canada integration](https://www.home-assistant.io/integrations/environment_canada/) and find its weather entity.
+2. In Home Assistant Marketplace or HACS, add this repository as an **Integration** and download **Canada Weather Desk**.
+3. Restart Home Assistant. Go to **Settings → Devices & services → Add Integration → Canada Weather Desk**. This registers the included dashboard card. Pollen is off by default.
+4. Reload the dashboard and add **Canada Weather Desk**, or keep your existing card YAML.
+
+If your Lovelace resources are managed in YAML, add this item under the existing
+`lovelace.resources` list instead of relying on automatic registration:
+
+```yaml
+- url: /canada_weather_desk/ha-canada-weather-desk.js
+  type: module
+```
+
+#### Moving from the old dashboard-only version
+
+Keep the existing `custom:canada-weather-desk` card and its configuration. Make a
+backup, then remove the **old Marketplace dashboard download**, not the dashboard
+card. If you registered the old JS URL in YAML or manually, remove its resource
+too so two versions of the card can't load. Add this repository again as an
+**Integration**, then follow the installation steps above. No standalone
+pollen component or additional dashboard resource is needed in storage mode.
+If you already installed the old `canada_weather_desk_pollen` companion, remove
+its configuration and component after the new integration works. The old Google
+REST command and secret are no longer needed unless another automation uses them.
 
 ### Minimal configuration
 
@@ -52,52 +72,32 @@ The popup layout was inspired by [sygad's Home Assistant weather dashboard](http
 
 ### Optional Google Pollen forecast
 
-The dashboard download includes the Pollen popup. To display live Google data,
-install the optional server companion once. Without it, leave `pollen_api`
-unset and continue using pollen entities or a forecast link.
+Open **Settings → Devices & services → Canada Weather Desk → Configure**.
+Turn on **Enable Google Pollen**, paste your Google Pollen API key and save.
+This does not require a REST command, `secrets.yaml`, or a key in your card.
+Set the weather card's usual `lat` and `lon` if they are not already configured.
+Pollen uses that same location rounded to two decimals, never a separate
+location setting or an automatic fallback to your Home pin.
 
-1. Copy [`custom_components/canada_weather_desk_pollen`](custom_components/canada_weather_desk_pollen)
-   into Home Assistant's `custom_components/` directory. If the release has a
-   `canada-weather-desk-pollen-companion.zip` asset, extract it into the Home
-   Assistant configuration folder instead; merge the existing directories.
-   A Marketplace/HACS update installs only the dashboard JavaScript. Until
-   this companion is loaded and `pollen_api: true` is set, the popup keeps
-   its existing pollen entities or fallback link.
-2. Enable [Google Pollen API](https://developers.google.com/maps/documentation/pollen/get-api-key)
-   in your Google Cloud project. Restrict the key to Pollen API and set a
-   [daily forecast quota](https://developers.google.com/maps/documentation/pollen/usage-and-billing#adjust-quota)
-   appropriate for your billing account. The card does not use pollen heatmaps.
-3. Save the key as `google_pollen_api_key` in Home Assistant's `secrets.yaml`.
-   Add the following to `configuration.yaml`; if `rest_command:` already
-   exists, merge its child entry. Replace the example coordinates with the
-   town centre you want to forecast.
+[Enable and restrict the Google Pollen API key](https://developers.google.com/maps/documentation/pollen/get-api-key)
+and [set a daily forecast quota](https://developers.google.com/maps/documentation/pollen/usage-and-billing#adjust-quota)
+before using it. The card does not use pollen heatmaps. See
+[Google's Pollen API policies](https://developers.google.com/maps/documentation/pollen/policies).
 
-   ```yaml
-   rest_command:
-     canada_weather_desk_pollen:
-       url: "https://pollen.googleapis.com/v1/forecast:lookup?location.latitude=YOUR_LATITUDE&location.longitude=YOUR_LONGITUDE&days=5"
-       method: GET
-       headers:
-         X-Goog-Api-Key: !secret google_pollen_api_key
-   canada_weather_desk_pollen:
-   ```
+After opting in, the existing Pollen popup shows the Google 0–5 indices for
+tree, grass and weed. A dash means no value was supplied, not zero. Keep
+`pollen_url` for a fallback link. To keep Google values off a particular card
+without disabling them for the household, set `pollen_api: false` on that card.
+To disable the provider everywhere, turn off **Enable Google Pollen** in options.
 
-   If you already have a REST command named `lacombe_pollen`, keep it and
-   configure `canada_weather_desk_pollen:` with
-   `rest_command: lacombe_pollen` underneath instead.
-4. Validate the configuration, restart Home Assistant, and add
-   `pollen_api: true` to the weather card's YAML. Keep `pollen_url` for a
-   fallback link if you want one. The Pollen popup shows Google's 0–5
-   indices for tree, grass and weed when available; a dash means no value
-   was supplied, not zero.
-
-The first popup open fetches the forecast. All devices using the same
-Home Assistant instance share one in-memory result for 80 minutes. The
-companion serializes concurrent requests, throttles failed fetches, and
-does not poll in the background or write forecasts to disk. A Home
-Assistant restart clears the cache, so use the Google quota as a hard cap.
-Review the [Pollen API terms and attribution requirements](https://developers.google.com/maps/documentation/pollen/policies)
-before enabling this option.
+The first popup open fetches the pollen forecast. All devices using the same
+Home Assistant instance share one memory-only result and one request window
+for 80 minutes. Cards for another location wait for that window to end
+instead of showing the wrong forecast or starting another request. The
+integration serializes concurrent requests, throttles failed pollen fetches,
+and does not poll in the background. Nothing changes for Environment Canada,
+radar, Windy or air-quality data. Restarting Home Assistant clears the cache;
+the Google quota remains the hard cap.
 
 ### Releasing a new card version
 
@@ -106,5 +106,5 @@ tab on `main`. It runs only when dispatched manually. Release tags use UTC
 `YYYY.MM.NN`: the first release in December 2026 is `2026.12.00`, the next is
 `2026.12.01`, and the first release of January is `2027.01.00`. The workflow
 finds the next number from existing tags, checks the card's JavaScript, and
-publishes the version-stamped `ha-canada-weather-desk.js` as the HACS release
-asset. The card on the development branch retains a `dev` version marker.
+publishes `canada_weather_desk.zip`, with the integration and its
+version-stamped dashboard JavaScript, as the Marketplace release asset.

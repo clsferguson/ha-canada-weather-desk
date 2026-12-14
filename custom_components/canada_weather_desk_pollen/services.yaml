@@ -1,3 +1,0 @@
-get_forecast:
-  name: Get pollen forecast
-  description: Return the shared 80-minute pollen forecast, fetching it only when needed.

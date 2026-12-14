@@ -25,8 +25,6 @@ jobs:
         run: |
           set -euo pipefail
           version="$(python3 scripts/build_release.py)"
-          node --check dist/ha-canada-weather-desk.js
-          zip -q dist/canada-weather-desk-pollen-companion.zip custom_components/canada_weather_desk_pollen/{__init__.py,manifest.json,services.yaml}
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Publish tagged release
         env:
@@ -35,5 +33,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "$VERSION" dist/ha-canada-weather-desk.js dist/canada-weather-desk-pollen-companion.zip \
+          gh release create "$VERSION" dist/canada_weather_desk.zip \
             --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest
