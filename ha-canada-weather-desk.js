@@ -61,8 +61,9 @@ const compassDegrees = value => {
   const index=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'].indexOf(String(value??'').trim().toUpperCase());
   return index<0?null:index*22.5;
 };
+const TEMPERATURE_STOPS=[[-32,[164,108,246]],[-18,[127,123,249]],[-8,[88,149,255]],[-3,[68,186,250]],[0,[86,222,212]],[4,[155,220,124]],[12,[222,211,100]],[22,[255,173,80]],[32,[249,100,113]]];
 const temperatureColor = value => {
-  const stops=[[-32,[164,108,246]],[-18,[127,123,249]],[-8,[88,149,255]],[-3,[68,186,250]],[0,[86,222,212]],[4,[155,220,124]],[12,[222,211,100]],[22,[255,173,80]],[32,[249,100,113]]];
+  const stops=TEMPERATURE_STOPS;
   const i=stops.findIndex(([temp])=>value<=temp);
   if(i<=0) return 'rgb('+stops[i===0?0:stops.length-1][1].join(',')+')';
   const [a,from]=stops[i-1], [b,to]=stops[i];
@@ -144,6 +145,22 @@ const WFC_CSS=`
       .popup-body.rose windrose-card{display:block;max-width:760px;margin:auto}
       .aqhi-reading{display:flex;align-items:center;gap:12px;padding:6px 0 14px}.aqhi-reading>strong{font-size:30px;color:var(--aq-color);line-height:1}.aqhi-reading span{display:block;color:var(--secondary-text-color)}
       .pollen-frame{width:100%;height:min(66dvh,620px);border:1px solid var(--divider-color);border-radius:10px;background:white}
+
+      .popup{position:fixed;width:min(1120px,calc(100vw - 30px),83vw);max-height:calc(100dvh - 28px);max-width:none;margin:auto;padding:0;border:9px solid color-mix(in srgb,var(--card-background-color,#20242b) 76%,var(--primary-text-color,#c9d1db) 24%);border-radius:23px;background:var(--card-background-color,#20242b);box-shadow:0 18px 65px #0008}
+      .popup::backdrop{background:#000b}.popup-sun,.popup-pollen{width:min(880px,calc(100vw - 30px))}
+      .popup-dismiss{position:absolute;z-index:3;top:10px;right:10px;opacity:0;pointer-events:none}.popup-dismiss:focus-visible{opacity:1;pointer-events:auto}
+      .popup-body{padding:0;min-width:0;overflow:hidden;border-radius:13px}.popup-pollen .popup-body{padding:16px}
+      .popup-body iframe{height:min(65dvh,590px)}
+      .popup-tabs{position:absolute;z-index:2;bottom:16px;right:16px;display:flex;gap:3px;padding:3px;border-radius:999px;background:#141b23eb;border:1px solid #c5d6e441;box-shadow:0 5px 16px #0006}
+      .popup-tabs button{border:0;border-radius:999px;background:transparent;color:#e7eff6;padding:6px 11px;font-size:12px}.popup-tabs button[aria-pressed=true]{background:#ddecf7;color:#122333}
+      .popup-body.rose{background:linear-gradient(105deg,#0c1724a6,#152c3990),var(--rose-photo,none) center / cover no-repeat,#1a2b39;padding:12px 15px 46px;--primary-text-color:#fff;--secondary-text-color:#e2ebf2;--ha-card-background:transparent;--card-background-color:transparent;--ha-card-border-width:0px;--ha-card-box-shadow:none}
+      .popup-body.rose windrose-card{max-width:min(680px,72dvh);margin:auto}
+      .popup-aqhi .popup-body{background:color-mix(in srgb,var(--card-background-color,#21252a) 95%,var(--primary-text-color) 5%);padding:5px 8px;--ha-card-background:transparent;--ha-card-box-shadow:none;--ha-card-border-width:0}
+      .popup-sun horizon-card,.popup-aqhi statistics-graph-chart-card{display:block;--ha-card-border-width:0;--ha-card-box-shadow:none}
+      .hour-cells.footer .hour{min-height:85px}.wind-cell{width:37px;height:37px}
+      .wind-speed{border-width:1.8px;min-width:30px;min-height:30px;background:radial-gradient(circle at 48% 35%,color-mix(in srgb,var(--wind-color) 30%,var(--ha-card-background,#1c242f)),color-mix(in srgb,var(--wind-color) 8%,var(--ha-card-background,#1c242f)));box-shadow:inset 0 0 0 2px #17212d50}
+      .wind-arrow::before{content:'';position:absolute;left:13.5px;top:0;width:10px;height:9px;background:currentColor;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
+      @media(max-width:600px){.popup{width:calc(100vw - 24px);border-width:6px;border-radius:16px}.popup-tabs{right:9px;bottom:9px}.popup-body.rose{padding:8px 6px 43px}}
     `;
 
 class WeatherForecastCard extends HTMLElement {
@@ -169,7 +186,7 @@ class WeatherForecastCard extends HTMLElement {
     if ((c.lat!=null||c.lon!=null)&&(n(c.lat)===null||n(c.lon)===null||Math.abs(Number(c.lat))>90||Math.abs(Number(c.lon))>180)) throw new Error('Set both lat and lon to valid coordinates');
     try { new Intl.DateTimeFormat('en',{timeZone:c.timezone}); } catch (_) { throw new Error('Invalid timezone'); }
     c.forecast_days=Math.max(1,Math.min(15,Math.trunc(n(c.forecast_days) ?? 7))); c.hourly_hours=Math.max(1,Math.min(168,Math.trunc(n(c.hourly_hours) ?? 24))); c.pop_threshold=Math.max(0,Math.min(100,n(c.pop_threshold) ?? 40));
-    this._config=c; this._precip=null; this._openPrecip=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
+    this._config=c; this._precip=null; this._openPrecip=null; this._openWind=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
   }
   set hass(hass) { const prev=this._hass, c=this._config; this._hass=hass; if(this._popupCard) this._popupCard.hass=hass; const changed=Object.entries(c || {}).some(([key,id])=>key.endsWith('_entity') && typeof id==='string' && prev?.states?.[id]!==hass?.states?.[id]); if(changed && hass?.states?.[c?.weather_entity] && this.isConnected && !this._loading && (!this._lastFetch || Date.now()-this._lastFetch>=600000)) this._refresh(); this._render(); }
   connectedCallback() { this._render(); this._refresh(); }
@@ -205,18 +222,22 @@ class WeatherForecastCard extends HTMLElement {
       if(request!==this._request) return;
       const forecast=result?.[c.weather_entity], start=Math.floor(Date.now()/3600000)*3600000;
       const hasEc=Array.isArray(forecast?.daily_forecast) && forecast.daily_forecast.some(x=>x && localDay(x.timestamp,this._timezone())>=dayKey(Date.now(),this._timezone()) && ['high','low'].includes(x.temperature_class)) && Array.isArray(forecast?.hourly_forecast) && forecast.hourly_forecast.some(x=>x && Number.isFinite(Date.parse(x.timestamp)) && Date.parse(x.timestamp)>=start && n(x.temperature)!==null);
-      let data=null, openPrecip=null, ecPrecip=null;
+      let data=null, openPrecip=null, openWind=null, ecPrecip=null;
       if(hasEc){
         const response=await Promise.race([precipitation,new Promise(resolve=>setTimeout(()=>resolve(null),4500))]);
         ecPrecip=new Map((Array.isArray(response?.hourly)?response.hourly:[]).map(x=>[Date.parse(x.timestamp),ecAmount(x)]));
         const hours=forecast.hourly_forecast.filter(x=>Date.parse(x?.timestamp)>=start).slice(0,c.hourly_hours);
-        if(coords&&hours.some(x=>ecPrecip.get(Date.parse(x.timestamp))==null)){
-          const params=new URLSearchParams({...coords,timezone:'GMT',timeformat:'unixtime',forecast_days:String(Math.max(2,Math.ceil(c.hourly_hours/24)+1)),hourly:'precipitation'});
+        const needPrecip=hours.some(x=>ecPrecip.get(Date.parse(x.timestamp))==null);
+        const needWind=c.precise_wind===true&&hours.some(x=>n(x.wind_direction)===null);
+        if(coords&&(needWind||needPrecip)){
+          const fields=[needPrecip?'precipitation':null,needWind?'wind_direction_10m':null].filter(Boolean);
+          const params=new URLSearchParams({...coords,timezone:'GMT',timeformat:'unixtime',forecast_days:String(Math.max(2,Math.ceil(c.hourly_hours/24)+1)),hourly:fields.join(',')});
           try {
             const h=(await fetchForecast(params)).hourly;
             // Open-Meteo accumulates over the preceding hour. Associate each
             // amount with the hour that starts one hour before its timestamp.
-            openPrecip=new Map((h?.time??[]).map((time,i)=>[(time-3600)*1000,n(h.precipitation?.[i])]));
+            if(needPrecip) openPrecip=new Map((h?.time??[]).map((time,i)=>[(time-3600)*1000,n(h.precipitation?.[i])]));
+            if(needWind) openWind=new Map((h?.time??[]).map((time,i)=>[time*1000,n(h.wind_direction_10m?.[i])]));
           } catch (_) { /* amount can be unavailable while weather remains usable */ }
         }
       } else if(coords) {
@@ -229,6 +250,7 @@ class WeatherForecastCard extends HTMLElement {
       if(request!==this._request) return;
       this._precip=ecPrecip;
       this._openPrecip=openPrecip;
+      this._openWind=openWind;
       this._ec=hasEc?forecast:null; this._ecNarrative=Array.isArray(forecast?.daily_forecast)?forecast.daily_forecast:null; this._alerts=alerts; this._data=data; this._lastFetch=Date.now(); this._error=!hasEc&&!data;
     } finally {
       this._loading=false; this._abort=null;
@@ -260,7 +282,7 @@ class WeatherForecastCard extends HTMLElement {
     const ecHours=Array.isArray(this._ec?.hourly_forecast) ? this._ec.hourly_forecast.filter(x=>x && Number.isFinite(Date.parse(x.timestamp)) && Date.parse(x.timestamp)>=start).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).map(x=>{
       const time=Date.parse(x.timestamp);
       const ec=this._precip?.get(time), fallback=this._openPrecip?.get(time);
-      return {ec:true,time:x.timestamp,isNow:time<=Date.now() && time+3600000>Date.now(),condition:x.condition,iconCode:x.icon_code,temp:x.temperature,pop:x.precip_probability,wind:x.wind_speed,bearing:x.wind_direction,precip:ec??fallback??null,precipSource:ec!=null?'Environment Canada':fallback!=null?'Open-Meteo':null};
+      return {ec:true,time:x.timestamp,isNow:time<=Date.now() && time+3600000>Date.now(),condition:x.condition,iconCode:x.icon_code,temp:x.temperature,pop:x.precip_probability,wind:x.wind_speed,bearing:x.wind_direction,preciseBearing:this._openWind?.get(time),precip:ec??fallback??null,precipSource:ec!=null?'Environment Canada':fallback!=null?'Open-Meteo':null};
     }) : [];
 
     const days=(this._ec?ecDays:openDays).slice(0,c.forecast_days); const hours=(this._ec?ecHours:openHours).slice(0,c.hourly_hours);
@@ -323,41 +345,66 @@ class WeatherForecastCard extends HTMLElement {
       return `<div class="hour ${x.isNow?'now':''}"><span class="hour-date">${esc(day)}</span><span class="hour-time">${esc(label)}</span>${weatherIcon(...weather)}</div>`;
     }).join('');
     const footer=hours.map(x=>{
-      const speed=n(x.wind), bearing=compassDegrees(x.bearing), direction=compass(x.bearing);
+      const speed=n(x.wind), supplemental=n(x.bearing)===null&&n(x.preciseBearing)!==null;
+      const from=supplemental?x.preciseBearing:x.bearing;
+      const bearing=compassDegrees(from);
+      const direction=typeof from==='string'&&n(from)===null?compass(from):bearing===null?EMPTY:['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(bearing/22.5)%16];
       const windColor=speed===null?'':speed<15?'#69c5ef':speed<25?'#b4d77c':speed<35?'#f3c46b':speed<50?'#ef9368':'#ef7279';
-      const title=speed===null?'':`Wind ${num(speed)} km/h${direction===EMPTY?'':' from '+direction}`;
-      const wind=speed===null?'':`<div class="wind-cell" style="--wind-color:${windColor}" title="${esc(title)}" role="img" aria-label="${esc(title)}"><span class="wind-speed">${num(speed)}</span>${bearing===null?'':`<span class="wind-arrow" style="transform:rotate(${(bearing+180)%360}deg)">${icon('navigation')}</span>`}</div>`;
+      const title=speed===null?'':`Wind ${num(speed)} km/h${direction===EMPTY?'':' from '+direction}${n(from)===null?'':' '+num(Math.round(bearing)%360,'°')}${supplemental?' (direction: Open-Meteo)':''}`;
+      const wind=speed===null?'':`<div class="wind-cell" style="--wind-color:${windColor}" title="${esc(title)}" role="img" aria-label="${esc(title)}"><span class="wind-speed">${num(speed)}</span>${bearing===null?'':`<span class="wind-arrow" style="transform:rotate(${(bearing+180)%360}deg)"></span>`}</div>`;
       const amount=n(x.precip), pop=n(x.pop), amountText=amount===null?EMPTY:amount===0?'0 mm':amount<.1?'<0.1 mm':num(amount,' mm',1);
       return `<div class="hour ${x.isNow?'now':''}"><span title="${amount===null?'Hourly precipitation amount unavailable':esc((x.precipSource||model.hourlySource)+' precipitation amount')}">${this._config.show_chart===false?num(x.temp,'°')+' · ':''}${esc(amountText)}</span><small aria-label="${pop===null?'Precipitation chance unavailable':num(pop,'%')+' chance of precipitation'}">${pop===null?EMPTY:num(pop,'%')}</small>${wind}</div>`;
     }).join('');
     const sources=[...new Set(hours.map(x=>x.precipSource).filter(Boolean))];
-    const legend=`Precipitation · mm and chance (%) · wind · km/h${sources.length?' · amounts: '+sources.join(' / '):''}`;
+    const legend=`Precipitation · mm and chance (%) · wind · km/h${hours.some(x=>n(x.bearing)===null&&n(x.preciseBearing)!==null)?' · bearings: Open-Meteo':''}${sources.length?' · amounts: '+sources.join(' / '):''}`;
     return `<div class="chart-legend">${esc(legend)}</div><div class="hours-fade"><div class="hours" tabindex="0" aria-label="Hourly forecast, scroll horizontally"><div class="hour-content"><div class="hour-cells">${header}</div>${this._chart(hours)}<div class="hour-cells footer">${footer}</div></div></div></div>`;
   }
+
   _chart(hours) {
     if(this._config.show_chart===false) return '';
     const width=hours.length*HOUR_WIDTH;
-    const temps=hours.map(x=>n(x.temp)).filter(x=>x!==null);
-    const min=Math.min(...temps), max=Math.max(...temps);
-    const span=Math.max(max-min,4), middle=(min+max)/2;
+    const values=hours.map(x=>n(x.temp));
+    const temps=values.filter(t=>t!==null);
+    const low=temps.length?Math.min(...temps):0, high=temps.length?Math.max(...temps):0;
+    const spread=Math.max(high-low,10);
+    const min=Math.floor(low-Math.max(spread*.1,1)), max=Math.ceil(high+Math.max(spread*.2,2));
+    const top=17, baseline=111;
+    const position=t=>(t-min)/(max-min);
+    const yFor=t=>baseline-position(t)*(baseline-top);
     const peak=Math.max(1,...hours.map(x=>n(x.precip)??0));
-    const grid=[], bars=[], lines=[], points=[], stops=[];
-    let previous=null;
-    hours.forEach((x,i)=>{
-      const left=i*HOUR_WIDTH, cx=left+HOUR_WIDTH/2, t=n(x.temp), p=n(x.precip);
-      grid.push(`<line class="hour-grid" x1="${left+HOUR_WIDTH-1}" x2="${left+HOUR_WIDTH-1}" y1="0" y2="108"/>`);
+    const grid=[], bars=[], points=[], path=[];
+    const stops=[min,...TEMPERATURE_STOPS.map(([t])=>t).filter(t=>t>min&&t<max),max];
+    const colorStops=stops.map(t=>`<stop offset="${position(t)}" stop-color="${temperatureColor(t)}"/>`).join('');
+    const coords=values.map((temp,i)=>temp===null?null:{x:(i+.5)*HOUR_WIDTH,y:yFor(temp)});
+    // Harmonic mean tangents flatten at peaks and troughs so the curve stays
+    // within the forecast values, including when two consecutive hours tie.
+    const tangent=(before,point,after)=>{
+      if(!before||!after) return 0;
+      const a=point.y-before.y, b=after.y-point.y;
+      return a*b<=0?0:2*a*b/(a+b);
+    };
+    hours.forEach((hour,i)=>{
+      const edge=(i+1)*HOUR_WIDTH-1, cx=(i+.5)*HOUR_WIDTH;
+      grid.push(`<line class="hour-grid" x1="${edge}" x2="${edge}" y1="0" y2="${baseline}"/>`);
+      const p=n(hour.precip);
       if(p!==null&&p>0){
-        const h=Math.max(2,32*p/peak);
-        bars.push(`<rect class="precip-amount" x="${cx-12}" y="${104-h}" width="24" height="${h}" rx="2"><title>${num(p,' mm',2)}</title></rect>`);
+        const h=Math.max(2,30*p/peak);
+        bars.push(`<rect class="precip-amount" x="${cx-12}" y="${baseline-h}" width="24" height="${h}" rx="2"><title>${num(p,' mm',2)}</title></rect>`);
       }
-      if(t===null){previous=null;return;}
-      const y=40-(t-middle)*42/span, color=temperatureColor(t);
-      stops.push(`<stop offset="${cx/width}" stop-color="${color}"/>`);
-      if(previous) lines.push(`M ${previous.cx} ${previous.y} L ${cx} ${y}`);
-      points.push(`<circle cx="${cx}" cy="${y}" r="3.5" fill="${color}" class="temp-node"/><text class="temp-label" x="${cx}" y="${y-10}" text-anchor="middle">${num(t,'°')}</text>`);
-      previous={cx,y};
+      const point=coords[i], previous=coords[i-1], next=coords[i+1];
+      if(!point) return;
+      if(previous){
+        const offset=HOUR_WIDTH/3;
+        const a=tangent(coords[i-2],previous,point)/3, b=tangent(previous,point,next)/3;
+        path.push(`C ${previous.x+offset} ${previous.y+a} ${point.x-offset} ${point.y-b} ${point.x} ${point.y}`);
+      } else {
+        path.push(i===0?`M 0 ${point.y} H ${point.x}`:`M ${point.x} ${point.y}`);
+      }
+      if(i===hours.length-1) path.push(`H ${width}`);
+      const color=temperatureColor(values[i]);
+      points.push(`<circle cx="${point.x}" cy="${point.y}" r="3.6" fill="${color}" class="temp-node"/><text class="temp-label" x="${point.x}" y="${point.y-11}" text-anchor="middle">${num(values[i],'°')}</text>`);
     });
-    return `<svg class="hour-chart" width="${width}" height="108" viewBox="0 0 ${width} 108" role="img" aria-label="Hourly temperature and precipitation amount in millimetres"><defs><linearGradient id="hour-temperature" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${width}" y2="0">${stops.join('')}</linearGradient></defs>${grid.join('')}<path class="precip-baseline" d="M 0 104 H ${width}"/>${bars.join('')}<path d="${lines.join(' ')}" fill="none" stroke="url(#hour-temperature)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>${points.join('')}</svg>`;
+    return `<svg class="hour-chart" width="${width}" height="114" viewBox="0 0 ${width} 114" role="img" aria-label="Hourly temperature and precipitation amount in millimetres"><defs><linearGradient id="hour-temperature" gradientUnits="userSpaceOnUse" x1="0" y1="${baseline}" x2="0" y2="${top}">${colorStops}</linearGradient></defs>${grid.join('')}<path class="precip-baseline" d="M 0 ${baseline} H ${width}"/>${bars.join('')}<path d="${path.join(' ')}" fill="none" stroke="url(#hour-temperature)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${points.join('')}</svg>`;
   }
   _bindHourDrag(strip) {
     let drag;
@@ -391,9 +438,9 @@ class WeatherForecastCard extends HTMLElement {
   _openPopup(key) {
     const titles={wind:'Wind',sun:'Sun and moon',radar:'Precipitation radar',aqhi:'Air quality',pollen:'Pollen'};
     const dialog=document.createElement('dialog');
-    dialog.className='popup';
-    dialog.setAttribute('aria-labelledby','ecwx-popup-heading');
-    dialog.innerHTML=`<header class="popup-head"><h2 id="ecwx-popup-heading">${titles[key]}</h2><button type="button" data-close aria-label="Close">Close</button></header>${key==='wind'?'<div class="popup-tabs" role="group" aria-label="Wind display"><button type="button" data-wind="map" aria-pressed="true">Windy map</button><button type="button" data-wind="rose" aria-pressed="false">Wind rose</button></div>':''}<div class="popup-body"></div>`;
+    dialog.className=`popup popup-${key}`;
+    dialog.setAttribute('aria-label',titles[key]);
+    dialog.innerHTML=`<button type="button" class="popup-dismiss" data-close aria-label="Close" autofocus>Close</button><div class="popup-body"></div>${key==='wind'?'<div class="popup-tabs" role="group" aria-label="Wind display"><button type="button" data-wind="map" aria-pressed="true">Windy map</button><button type="button" data-wind="rose" aria-pressed="false">Wind rose</button></div>':''}`;
     const close=()=>dialog.close();
     dialog.querySelector('[data-close]').addEventListener('click',close);
     dialog.addEventListener('click',event=>{if(event.target===dialog) close();});
@@ -418,6 +465,15 @@ class WeatherForecastCard extends HTMLElement {
     this._popupCard=null;
     body.replaceChildren();
     body.classList.toggle('rose',key==='rose');
+    body.style.removeProperty('--rose-photo');
+    if(key==='rose'&&typeof c.windrose_background==='string'&&c.windrose_background.trim()){
+      try {
+        const photo=new URL(c.windrose_background,window.location.origin);
+        if(photo.origin===window.location.origin||photo.protocol==='https:'){
+          body.style.setProperty('--rose-photo',`url(${JSON.stringify(photo.href)})`);
+        }
+      } catch (_) { /* use the built-in backdrop for an invalid URL */ }
+    }
     if(key==='map'){
       const coords=this._displayCoordinates();
       if(coords.lat===null||coords.lon===null){body.textContent='Set a location in Home Assistant or in the card configuration.';return;}
@@ -449,11 +505,13 @@ class WeatherForecastCard extends HTMLElement {
           ]
         }],
         rose_config:{first_segment_in_leaves:false,center_circle:{enabled:true,size:55,text:'${calm-percentage}%',text_size:34}},
-        current_direction:{show_arrow:true,arrow_size:43,center_circle_size:26},
+        current_direction:{show_arrow:true,arrow_size:47,center_circle_size:28},
+        corner_info:{top_left:{label:'Speed',entity:c.weather_entity,attribute:'wind_speed',input_unit:unit,output_unit:'kph',precision:1},top_right:{label:'Wind from',entity:c.weather_entity,attribute:'wind_bearing',input_unit:'degrees',output_unit:'degrees',precision:0}},
         colors:{rose_lines:'rgba(198,222,238,.6)',rose_current_direction_arrow:'#ffcf79'}
       };
     } else if(key==='sun'){
-      config=c.horizon_card??{type:'custom:horizon-card',time_format:'24',fields:{sunrise_tile:true,sunset_tile:true,lux:false}};
+      config=c.horizon_card??{type:'custom:horizon-card',time_format:'24',sunrise_sunset_lines:false,
+        fields:{sunrise:true,sunset:true,sunrise_tile:false,sunset_tile:false,dawn:false,noon:false,dusk:false,day_length:false,lux:false,moon_illumination:false}};
     } else if(key==='radar'){
       const coords=this._displayCoordinates();
       config=c.radar_card??{type:'custom:weather-radar-card',wind_source:'dwd_aicon',past_minutes:240,map_style:'Auto',center_latitude:coords.lat??undefined,center_longitude:coords.lon??undefined,zoom_level:6,show_playback:true,show_snow:true,show_range:true,show_scale:true,show_layer_toggles:true,show_recenter:true,show_zoom:true,smooth_animation:true,motion_compensation:true};
@@ -461,18 +519,20 @@ class WeatherForecastCard extends HTMLElement {
       const value=n(this._state(c.aqhi_entity));
       const location=first(this._hass?.states[c.aqhi_entity]?.attributes?.location,c.aqhi_label);
       const color=value===null?'#98aec3':value<=3?'#74c7ff':value<=6?'#f2d478':value<=10?'#f69561':'#ee7982';
-      body.innerHTML=`<div class="aqhi-reading" style="--aq-color:${color}"><strong>${value===null?EMPTY:esc(value)}</strong><div><b>${esc(location)}</b><span>${aqRisk(value)} · AQHI</span></div></div>`;
-      if(c.aqhi_entity){
-        if(customElements.get('statistics-graph-chart-card')){
-          config={type:'custom:statistics-graph-chart-card',hours_to_show:24,height:250,
-            default_interval:'24H',show_interval_picker:true,interval_picker_position:'center',
-            interval_options:['1H','4H','8H','12H','24H'],axis_style:'subtle',
-            x_grid_style:'dashed',y_grid_style:'dashed',data_source:'history',
-            show_state:false,show_grid:true,card_shadow:false,show_legend:false,
-            entities:[{entity:c.aqhi_entity,name:'AQHI',color:'#71c6f8',decimals:1,line_width:3,fill_opacity:.23,gradient:true}]};
-        } else {
-          config={type:'history-graph',hours_to_show:24,entities:[{entity:c.aqhi_entity,name:'AQHI'}]};
-        }
+      const label=location?`${location} AQHI`:'AQHI';
+      if(c.aqhi_entity&&customElements.get('statistics-graph-chart-card')){
+        config={type:'custom:statistics-graph-chart-card',hours_to_show:24,
+          height:Math.round(Math.max(170,Math.min(460,window.innerHeight*.54))),
+          points_per_hour:6,animate_graph:false,default_interval:'24H',
+          show_interval_picker:true,interval_picker_position:'center',
+          interval_options:['1H','4H','8H','12H','24H'],axis_style:'native',
+          align_header:'center',state_layout:'horizontal',data_source:'history',
+          show_state:true,show_grid:false,card_shadow:false,show_tooltip_total:false,
+          entities:[{entity:c.aqhi_entity,name:label,color:'#57bce9',decimals:1,
+            align_state:'center',line_width:2.6,fill_opacity:.44,gradient:true}]};
+      } else {
+        body.innerHTML=`<div class="aqhi-reading" style="--aq-color:${color}"><strong>${value===null?EMPTY:esc(value)}</strong><div><b>${esc(label)}</b><span>${aqRisk(value)}</span></div></div>`;
+        if(c.aqhi_entity) config={type:'history-graph',hours_to_show:24,entities:[{entity:c.aqhi_entity,name:label}]};
       }
     } else if(key==='pollen'){
       const ids=[c.pollen_entity,...(Array.isArray(c.pollen_detail_entities)?c.pollen_detail_entities:[])].filter(id=>typeof id==='string'&&this._hass?.states[id]);
