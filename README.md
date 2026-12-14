@@ -94,3 +94,13 @@ does not poll in the background or write forecasts to disk. A Home
 Assistant restart clears the cache, so use the Google quota as a hard cap.
 Review the [Pollen API terms and attribution requirements](https://developers.google.com/maps/documentation/pollen/policies)
 before enabling this option.
+
+### Releasing a new card version
+
+Run [Publish card release](https://github.com/clsferguson/ha-canada-weather-desk/actions/workflows/release.yml) from the Actions
+tab on `main`. It runs only when dispatched manually. Release tags use UTC
+`YYYY.MM.NN`: the first release in December 2026 is `2026.12.00`, the next is
+`2026.12.01`, and the first release of January is `2027.01.00`. The workflow
+finds the next number from existing tags, checks the card's JavaScript, and
+publishes the version-stamped `ha-canada-weather-desk.js` as the HACS release
+asset. The card on the development branch retains a `dev` version marker.

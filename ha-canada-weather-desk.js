@@ -1,4 +1,5 @@
 /* Canada Weather Desk — Home Assistant dashboard card for Environment Canada. */
+const CARD_VERSION = 'dev'; // Stamped in published release assets.
 /* HA's EC integration publishes the known code groups. Unassigned codes remain
    explicitly unknown rather than guessing a precipitation type. */
 const EC_ICONS = Object.freeze(Object.assign(
@@ -834,4 +835,4 @@ class WeatherForecastCardEditor extends HTMLElement {
 if(!customElements.get('canada-weather-desk-editor')) customElements.define('canada-weather-desk-editor',WeatherForecastCardEditor);
 if(!customElements.get('canada-weather-desk')) customElements.define('canada-weather-desk',WeatherForecastCard);
 window.customCards=window.customCards || [];
-if(!window.customCards.some(card=>card.type==='canada-weather-desk')) window.customCards.push({type:'canada-weather-desk',name:'Canada Weather Desk',description:'Environment Canada data: current conditions, 24h hourly, 7-day forecasts.',preview:false});
+if(!window.customCards.some(card=>card.type==='canada-weather-desk')) window.customCards.push({type:'canada-weather-desk',name:'Canada Weather Desk',description:'Environment Canada data: current conditions, 24h hourly, 7-day forecasts.',version:CARD_VERSION,preview:false});
