@@ -519,10 +519,21 @@ class WeatherForecastCard extends HTMLElement {
     body.style.removeProperty('--rose-photo');
     if(key==='rose'&&typeof c.windrose_background==='string'&&c.windrose_background.trim()){
       try {
-        const photo=new URL(c.windrose_background,window.location.origin);
-        if(photo.origin===window.location.origin||photo.protocol==='https:'){
-          body.style.setProperty('--rose-photo',`url(${JSON.stringify(photo.href)})`);
+        const background=c.windrose_background.trim();
+        const isLocalMedia=background.startsWith('media-source://media_source/local/');
+        let photo;
+        if(isLocalMedia){
+          const resolved=await this._hass.callWS({type:'media_source/resolve_media',media_content_id:background,expires:300});
+          if(this._popupToken!==token||!dialog.open) return;
+          if(typeof resolved?.url==='string'&&resolved.mime_type?.startsWith('image/')){
+            const mediaUrl=new URL(resolved.url,window.location.origin);
+            if(mediaUrl.origin===window.location.origin&&mediaUrl.pathname.startsWith('/media/local/')) photo=mediaUrl;
+          }
+        } else {
+          const url=new URL(background,window.location.origin);
+          if(url.origin===window.location.origin||url.protocol==='https:') photo=url;
         }
+        if(photo) body.style.setProperty('--rose-photo',`url(${JSON.stringify(photo.href)})`);
       } catch (_) { /* use the built-in backdrop for an invalid URL */ }
     }
     if(key==='map'){
