@@ -1,0 +1,22 @@
+get_pollen_forecast:
+  name: Get pollen forecast
+  description: Return the shared 80-minute Google Pollen forecast for the card's location.
+  fields:
+    latitude:
+      name: Latitude
+      required: true
+      selector:
+        number:
+          min: -90
+          max: 90
+          step: any
+          mode: box
+    longitude:
+      name: Longitude
+      required: true
+      selector:
+        number:
+          min: -180
+          max: 180
+          step: any
+          mode: box

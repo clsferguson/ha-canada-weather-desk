@@ -515,18 +515,32 @@ class WeatherForecastCard extends HTMLElement {
     } catch (_) {return null;}
   }
 
+  _googlePollenEnabled() {
+    return this._config?.pollen_api!==false &&
+      Boolean(this._hass?.services?.canada_weather_desk?.get_pollen_forecast);
+  }
+
   async _loadPollenForecast(dialog,body,token) {
     const status=document.createElement('div');
     status.setAttribute('role','status');
     status.textContent='Loading pollen forecast…';
     body.append(status);
+    const lat=n(this._config.lat), lon=n(this._config.lon);
+    if(lat===null||lon===null||Math.abs(lat)>90||Math.abs(lon)>180){
+      status.textContent='Set this weather card’s latitude and longitude to see a pollen forecast.';
+      return true;
+    }
     let rows;
     try {
       const reply=await this._hass.callWS({
-        type:'call_service',domain:'canada_weather_desk_pollen',service:'get_forecast',
-        service_data:{},return_response:true
+        type:'call_service',domain:'canada_weather_desk',service:'get_pollen_forecast',
+        service_data:{latitude:lat,longitude:lon},return_response:true
       });
       if(this._popupToken!==token||!dialog.open) return false;
+      if(reply?.response?.cooldown){
+        status.textContent='The pollen request limit is active for another location. Try again later.';
+        return true;
+      }
       rows=reply?.response?.days;
     } catch (_) {
       if(this._popupToken!==token||!dialog.open) return false;
@@ -676,11 +690,12 @@ class WeatherForecastCard extends HTMLElement {
       }
     } else if(key==='pollen'){
       const ids=[c.pollen_entity,...(Array.isArray(c.pollen_detail_entities)?c.pollen_detail_entities:[])].filter(id=>typeof id==='string'&&this._hass?.states[id]);
-      if(c.pollen_api===true){
+      const googlePollen=this._googlePollenEnabled();
+      if(googlePollen){
         if(!await this._loadPollenForecast(dialog,body,token)) return;
       } else if(ids.length) config={type:'entities',entities:[...new Set(ids)]};
       const url=typeof c.pollen_url==='string'&&/^https:\/\//i.test(c.pollen_url)?c.pollen_url:null;
-      if(c.pollen_api!==true&&!ids.length&&url&&c.pollen_embed===true){
+      if(!googlePollen&&!ids.length&&url&&c.pollen_embed===true){
         const frame=document.createElement('iframe');
         frame.className='pollen-frame';
         frame.title='Local pollen forecast';
@@ -688,7 +703,7 @@ class WeatherForecastCard extends HTMLElement {
         frame.referrerPolicy='no-referrer';
         frame.src=url;
         body.appendChild(frame);
-      } else if(c.pollen_api!==true&&!ids.length){
+      } else if(!googlePollen&&!ids.length){
         body.innerHTML='<p>Live pollen readings are unavailable in Home Assistant.</p>';
       }
       if(url){
@@ -770,7 +785,7 @@ class WeatherForecastCard extends HTMLElement {
       if(c.aqhi_entity) metrics.push(this._popupMetric('aqhi',c.aqhi_label,aq===null?'Unavailable':String(aq),aqRisk(aq),aqClass));
       if(sunrise) metrics.push(this._popupMetric('sun','Sunrise (next)',sunrise));
       if(sunset) metrics.push(this._popupMetric('sun','Sunset (next)',sunset));
-      if(c.pollen_api===true||c.pollen_entity||c.pollen_url) metrics.push(this._popupMetric('pollen','Pollen',this._state(c.pollen_entity)??'Local forecast'));
+      if(this._googlePollenEnabled()||c.pollen_entity||c.pollen_url) metrics.push(this._popupMetric('pollen','Pollen',this._state(c.pollen_entity)??'Local forecast'));
       const lows=m.days.map(x=>n(x.low)).filter(x=>x!==null), highs=m.days.map(x=>n(x.high)).filter(x=>x!==null), min=lows.length?Math.min(...lows):0,max=highs.length?Math.max(...highs):1,range=Math.max(1,max-min);
       const days=m.days.map((x,i)=>{
         const co=x.ec?ecCondition(null,x.day?.icon_code ?? x.night?.icon_code):cond(x.condition,x.code), night=x.night?ecCondition(null,x.night.icon_code):null;
