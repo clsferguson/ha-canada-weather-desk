@@ -144,6 +144,7 @@ const WFC_CSS=`
       .popup-body.rose{background:radial-gradient(ellipse at 50% 32%,#254b62,#162835 60%,#101a25);--primary-text-color:#edf6ff;--secondary-text-color:#b9d4e6;--ha-card-background:transparent;--card-background-color:transparent;--ha-card-border-width:0px}
       .popup-body.rose windrose-card{display:block;max-width:760px;margin:auto}
       .aqhi-reading{display:flex;align-items:center;gap:12px;padding:6px 0 14px}.aqhi-reading>strong{font-size:30px;color:var(--aq-color);line-height:1}.aqhi-reading span{display:block;color:var(--secondary-text-color)}
+      .pollen-forecast-table{width:100%;text-align:center;border-spacing:0 6px}
       .pollen-frame{width:100%;height:min(66dvh,620px);border:1px solid var(--divider-color);border-radius:10px;background:white}
 
       .popup{position:fixed;width:min(1120px,calc(100vw - 30px),83vw);max-height:calc(100dvh - 28px);max-width:none;margin:auto;padding:0;border:9px solid color-mix(in srgb,var(--card-background-color,#20242b) 76%,var(--primary-text-color,#c9d1db) 24%);border-radius:23px;background:var(--card-background-color,#20242b);box-shadow:0 18px 65px #0008}
@@ -511,6 +512,48 @@ class WeatherForecastCard extends HTMLElement {
     } catch (_) {return null;}
   }
 
+  async _loadPollenForecast(dialog,body,token) {
+    const status=document.createElement('div');
+    status.setAttribute('role','status');
+    status.textContent='Loading pollen forecast…';
+    body.append(status);
+    let rows;
+    try {
+      const reply=await this._hass.callWS({
+        type:'call_service',domain:'canada_weather_desk_pollen',service:'get_forecast',
+        service_data:{},return_response:true
+      });
+      if(this._popupToken!==token||!dialog.open) return false;
+      rows=reply?.response?.days;
+    } catch (_) {
+      if(this._popupToken!==token||!dialog.open) return false;
+    }
+    if(!Array.isArray(rows)||!rows.length){
+      status.textContent='Pollen forecast unavailable right now.';
+      return true;
+    }
+    status.textContent='Pollen forecast (index 0–5)';
+    const table=document.createElement('table');
+    table.className='pollen-forecast-table';
+    const head=table.createTHead().insertRow();
+    for(const name of ['Date','Tree','Grass','Weed']){
+      const th=document.createElement('th');
+      th.scope='col';
+      th.textContent=name;
+      head.append(th);
+    }
+    const tbody=table.createTBody();
+    for(const day of rows.slice(0,5)){
+      const row=tbody.insertRow();
+      row.insertCell().textContent=day.date;
+      for(const type of ['tree','grass','weed']) row.insertCell().textContent=day[type]??'—';
+    }
+    const source=document.createElement('p');
+    source.textContent='Source: Includes pollen data from Google';
+    body.append(table,source);
+    return true;
+  }
+
   async _popupContent(dialog,key) {
     const body=dialog.querySelector('.popup-body'), c=this._config;
     const token=Symbol(key);
@@ -630,9 +673,11 @@ class WeatherForecastCard extends HTMLElement {
       }
     } else if(key==='pollen'){
       const ids=[c.pollen_entity,...(Array.isArray(c.pollen_detail_entities)?c.pollen_detail_entities:[])].filter(id=>typeof id==='string'&&this._hass?.states[id]);
-      if(ids.length) config={type:'entities',entities:[...new Set(ids)]};
+      if(c.pollen_api===true){
+        if(!await this._loadPollenForecast(dialog,body,token)) return;
+      } else if(ids.length) config={type:'entities',entities:[...new Set(ids)]};
       const url=typeof c.pollen_url==='string'&&/^https:\/\//i.test(c.pollen_url)?c.pollen_url:null;
-      if(!ids.length&&url&&c.pollen_embed===true){
+      if(c.pollen_api!==true&&!ids.length&&url&&c.pollen_embed===true){
         const frame=document.createElement('iframe');
         frame.className='pollen-frame';
         frame.title='Local pollen forecast';
@@ -640,7 +685,7 @@ class WeatherForecastCard extends HTMLElement {
         frame.referrerPolicy='no-referrer';
         frame.src=url;
         body.appendChild(frame);
-      } else if(!ids.length){
+      } else if(c.pollen_api!==true&&!ids.length){
         body.innerHTML='<p>Live pollen readings are unavailable in Home Assistant.</p>';
       }
       if(url){
@@ -722,7 +767,7 @@ class WeatherForecastCard extends HTMLElement {
       if(c.aqhi_entity) metrics.push(this._popupMetric('aqhi',c.aqhi_label,aq===null?'Unavailable':String(aq),aqRisk(aq),aqClass));
       if(sunrise) metrics.push(this._popupMetric('sun','Sunrise (next)',sunrise));
       if(sunset) metrics.push(this._popupMetric('sun','Sunset (next)',sunset));
-      if(c.pollen_entity||c.pollen_url) metrics.push(this._popupMetric('pollen','Pollen',this._state(c.pollen_entity)??'Local forecast'));
+      if(c.pollen_api===true||c.pollen_entity||c.pollen_url) metrics.push(this._popupMetric('pollen','Pollen',this._state(c.pollen_entity)??'Local forecast'));
       const lows=m.days.map(x=>n(x.low)).filter(x=>x!==null), highs=m.days.map(x=>n(x.high)).filter(x=>x!==null), min=lows.length?Math.min(...lows):0,max=highs.length?Math.max(...highs):1,range=Math.max(1,max-min);
       const days=m.days.map((x,i)=>{
         const co=x.ec?ecCondition(null,x.day?.icon_code ?? x.night?.icon_code):cond(x.condition,x.code), night=x.night?ecCondition(null,x.night.icon_code):null;
