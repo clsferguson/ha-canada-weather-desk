@@ -31,6 +31,8 @@ weather_entity: weather.your_city
 | `forecast_days`, `hourly_hours`, `show_chart` | Defaults are 7 days, 24 hours, and a visible temperature and precipitation chart. |
 | `alerts_config_entry_id` | Enables the Environment Canada alert and hourly precipitation amount actions. Use your Environment Canada config entry ID. In Developer Tools → Template, render `{{ config_entry_id('weather.your_city') }}` to find it. |
 | `lat`, `lon` | Set both in decimal degrees to enable the Open-Meteo fallback and set the map location. |
+| `precise_wind` | Set to `true` with coordinates to use Open-Meteo degree bearings where Environment Canada supplies only compass text. Environment Canada still supplies the hourly wind speeds. |
+| `windrose_background` | Optional local or HTTPS image URL for the wind rose popup. |
 | `observation_time_entity`, `high_entity`, `low_entity`, `normal_high_entity`, `normal_low_entity`, `summary_entity` | Add readings from your Environment Canada sensors as available. |
 | `warnings_entity`, `watches_entity`, `advisory_entity`, `statements_entity`, `alerts_url` | Add alert sensors and an optional details link. |
 | `aqhi_entity`, `aqhi_label` | Show your AQHI sensor and its last 24 hours of history. |
