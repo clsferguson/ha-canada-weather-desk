@@ -173,8 +173,9 @@ const WFC_CSS=`
       .rose-readings{width:min(100%,760px)}
       .rose-credit{position:absolute;bottom:18px;left:20px;color:#e3ecf3;font-size:10px;text-shadow:0 1px 3px #000}
       .popup-sun{width:min(94vw,880px);height:auto}
-      .popup-sun .popup-body{height:auto;max-height:calc(100dvh - 48px);padding:12px}
-      .popup-sun horizon-card{width:100%}
+      .popup-sun[open]{display:block}
+      .popup-sun .popup-body{height:auto;overflow:visible;padding:12px}
+      .popup-sun horizon-card{width:100%;height:auto;max-height:560px}
       .popup-aqhi,.popup-aqhi .popup-body{scrollbar-width:none}
       .popup-aqhi .popup-body{padding:12px}
       .popup-aqhi .air-note{color:var(--secondary-text-color);margin:4px 13px 0;font-size:11px;text-align:right}
