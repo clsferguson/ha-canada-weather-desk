@@ -24,18 +24,6 @@ If your Lovelace resources are managed in YAML, add this item under the existing
   type: module
 ```
 
-#### Moving from the old dashboard-only version
-
-Keep the existing `custom:canada-weather-desk` card and its configuration. Make a
-backup, then remove the **old Marketplace dashboard download**, not the dashboard
-card. If you registered the old JS URL in YAML or manually, remove its resource
-too so two versions of the card can't load. Add this repository again as an
-**Integration**, then follow the installation steps above. No standalone
-pollen component or additional dashboard resource is needed in storage mode.
-If you already installed the old `canada_weather_desk_pollen` companion, remove
-its configuration and component after the new integration works. The old Google
-REST command and secret are no longer needed unless another automation uses them.
-
 ### Minimal configuration
 
 ```yaml
