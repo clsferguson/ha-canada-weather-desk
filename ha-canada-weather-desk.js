@@ -172,10 +172,10 @@ const WFC_CSS=`
       .popup-body.rose windrose-card{width:100%;max-width:min(980px,calc(var(--wx-frame-height) - 118px));margin:0 auto}
       .rose-readings{width:min(100%,760px)}
       .rose-credit{position:absolute;bottom:18px;left:20px;color:#e3ecf3;font-size:10px;text-shadow:0 1px 3px #000}
-      .popup-sun{width:min(94vw,880px);height:auto}
+      .popup-sun{width:min(94vw,880px);height:fit-content}
       .popup-sun[open]{display:block}
       .popup-sun .popup-body{height:auto;overflow:visible;padding:12px}
-      .popup-sun horizon-card{width:100%;height:auto;max-height:560px}
+      .popup-sun horizon-card{width:100%;height:auto}
       .popup-aqhi,.popup-aqhi .popup-body{scrollbar-width:none}
       .popup-aqhi .popup-body{padding:12px}
       .popup-aqhi .air-note{color:var(--secondary-text-color);margin:4px 13px 0;font-size:11px;text-align:right}
