@@ -1,0 +1,38 @@
+name: Publish card release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-card-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and validate HACS asset
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/build_release.py)"
+          node --check dist/ha-canada-weather-desk.js
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$VERSION" dist/ha-canada-weather-desk.js \
+            --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest
