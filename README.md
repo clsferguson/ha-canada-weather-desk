@@ -32,16 +32,19 @@ weather_entity: weather.your_city
 | `alerts_config_entry_id` | Enables the Environment Canada alert and hourly precipitation amount actions. Use your Environment Canada config entry ID. In Developer Tools → Template, render `{{ config_entry_id('weather.your_city') }}` to find it. |
 | `lat`, `lon` | Set both in decimal degrees to enable the Open-Meteo fallback and set the map location. |
 | `precise_wind` | Set to `true` with coordinates to use Open-Meteo degree bearings where Environment Canada supplies only compass text. Environment Canada still supplies the hourly wind speeds. |
-| `windrose_background` | Optional local or HTTPS image URL for the wind rose popup. |
+| `windy_lat`, `windy_lon`, `windy_zoom` | Override the Windy opening center and zoom. The default zoom is 15. Winds display in km/h. |
+| `windrose_background`, `windrose_credit` | Optional local or HTTPS image URL and attribution for the wind rose popup. |
 | `observation_time_entity`, `high_entity`, `low_entity`, `normal_high_entity`, `normal_low_entity`, `summary_entity` | Add readings from your Environment Canada sensors as available. |
 | `warnings_entity`, `watches_entity`, `advisory_entity`, `statements_entity`, `alerts_url` | Add alert sensors and an optional details link. |
 | `aqhi_entity`, `aqhi_label` | Show your AQHI sensor and its last 24 hours of history. |
+| `co2_entity`, `pm25_entity` | Optional real sensor entities. A CO₂ entity is used as the primary series when present. PM2.5 uses the secondary axis when the chart has another series. |
+| `model_pm25` | Opt in to hourly outdoor CAMS global PM2.5 estimates via Open-Meteo when no PM2.5 sensor is configured. The series is labeled as modeled. |
 | `sun_entity` | Sun entity for sunrise and sunset. Defaults to `sun.sun`. |
 | `pollen_entity`, `pollen_detail_entities`, `pollen_url`, `pollen_link_label`, `pollen_embed` | Add your own pollen sensor, a list of detail sensors, or a forecast link. Set `pollen_embed: true` to show the linked HTTPS page in the popup, if the provider permits embedding. |
 | `windrose_card`, `horizon_card`, `radar_card` | Override the Lovelace configuration for the corresponding popup card. |
 | `pop_threshold` | Minimum Environment Canada precipitation chance used for the brief precipitation outlook. Defaults to 40%. |
 
-Environment Canada and Open-Meteo amounts are identified separately from precipitation probability. Open-Meteo is queried from the browser only if the card has coordinates and needs fallback forecast or amount data. Missing amounts are displayed as a dash. Windy loads when its popup opens. Maps use the card coordinates if set and Home Assistant's location otherwise.
+Environment Canada and Open-Meteo amounts are identified separately from precipitation probability. Open-Meteo is queried from the browser only if the card has coordinates and needs fallback forecast, amounts, opted-in degree bearings, or opted-in modeled PM2.5. Missing amounts are displayed as a dash. Windy loads when its popup opens. Maps use the card coordinates if set and Home Assistant's location otherwise.
 
 Install [Wind Rose Card](https://github.com/aukedejong/lovelace-windrose-card), [Horizon Card](https://github.com/rejuvenate/lovelace-horizon-card), or [Weather Radar Card](https://github.com/jpettitt/weather-radar-card) to use their respective popups. Windy uses its embedded map. AQHI history uses Recorder data. Install [Statistics Graph Chart Card](https://github.com/cataseven/Statistics-Graph-Chart-Card) for a styled chart with a time-range picker. The built-in history graph is the fallback.
 
