@@ -541,9 +541,9 @@ class WeatherForecastCard extends HTMLElement {
     }
     let config;
     if(key==='rose'){
-      const units={'km/h':'kph','mph':'mph','m/s':'mps','kn':'knot'};
+      const windRoseUnits={'km/h':'kph','mph':'mph','m/s':'mps','kn':'knot'};
       const weatherUnit=this._hass?.states[c.weather_entity]?.attributes?.wind_speed_unit;
-      const unit=units[weatherUnit]??'kph';
+      const unit=windRoseUnits[weatherUnit]??'kph';
       const weather=this._hass?.states[c.weather_entity]?.attributes??{};
       const speed=units(weather.wind_speed,weather.wind_speed_unit,'wind');
       const bearing=compassDegrees(weather.wind_bearing);
