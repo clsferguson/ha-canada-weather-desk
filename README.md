@@ -38,7 +38,7 @@ weather_entity: weather.your_city
 | `warnings_entity`, `watches_entity`, `advisory_entity`, `statements_entity`, `alerts_url` | Add alert sensors and an optional details link. |
 | `aqhi_entity`, `aqhi_label` | Show your AQHI sensor and its last 24 hours of history. |
 | `co2_entity`, `pm25_entity` | Optional real sensor entities. A CO₂ entity is used as the primary series when present. PM2.5 uses the secondary axis when the chart has another series. |
-| `model_pm25` | Opt in to hourly outdoor CAMS global PM2.5 estimates via Open-Meteo when no PM2.5 sensor is configured. The series is labeled as modeled. |
+| `model_pm25` | Opt in to hourly outdoor CAMS global PM2.5 estimates via Open-Meteo when no PM2.5 sensor is configured. Set `model_pm25_lat` and `model_pm25_lon` to a public sampling point such as your city centre. The card rounds these coordinates and never falls back to the Home zone for this request. |
 | `sun_entity` | Sun entity for sunrise and sunset. Defaults to `sun.sun`. |
 | `pollen_entity`, `pollen_detail_entities`, `pollen_url`, `pollen_link_label`, `pollen_embed` | Add your own pollen sensor, a list of detail sensors, or a forecast link. Set `pollen_embed: true` to show the linked HTTPS page in the popup, if the provider permits embedding. |
 | `windrose_card`, `horizon_card`, `radar_card` | Override the Lovelace configuration for the corresponding popup card. |
