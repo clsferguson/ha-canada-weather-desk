@@ -154,7 +154,8 @@ const WFC_CSS=`
       .popup-tabs{position:absolute;z-index:2;bottom:16px;right:16px;display:flex;gap:3px;padding:3px;border-radius:999px;background:#141b23eb;border:1px solid #c5d6e441;box-shadow:0 5px 16px #0006}
       .popup-tabs button{border:0;border-radius:999px;background:transparent;color:#e7eff6;padding:6px 11px;font-size:12px}.popup-tabs button[aria-pressed=true]{background:#ddecf7;color:#122333}
       .popup-body.rose{background:linear-gradient(105deg,#0c1724a6,#152c3990),var(--rose-photo,none) center / cover no-repeat,#1a2b39;padding:12px 15px 46px;--primary-text-color:#fff;--secondary-text-color:#e2ebf2;--ha-card-background:transparent;--card-background-color:transparent;--ha-card-border-width:0px;--ha-card-box-shadow:none}
-      .popup-body.rose windrose-card{max-width:min(680px,72dvh);margin:auto}
+      .popup-body.rose windrose-card{max-width:min(680px,65dvh);margin:auto}
+      .rose-readings{display:flex;justify-content:space-between;gap:12px;margin:1px auto 9px;max-width:660px;font-size:12px;color:#e9f4fb;text-shadow:0 1px 3px #0008}.rose-readings span{display:grid;gap:2px}.rose-readings span:last-child{text-align:right}.rose-readings strong{font-size:17px;font-weight:700;color:#fff}
       .popup-aqhi .popup-body{background:color-mix(in srgb,var(--card-background-color,#21252a) 95%,var(--primary-text-color) 5%);padding:5px 8px;--ha-card-background:transparent;--ha-card-box-shadow:none;--ha-card-border-width:0}
       .popup-sun horizon-card,.popup-aqhi statistics-graph-chart-card{display:block;--ha-card-border-width:0;--ha-card-box-shadow:none}
       .hour-cells.footer .hour{min-height:85px}.wind-cell{width:37px;height:37px}
@@ -491,6 +492,12 @@ class WeatherForecastCard extends HTMLElement {
       const units={'km/h':'kph','mph':'mph','m/s':'mps','kn':'knot'};
       const weatherUnit=this._hass?.states[c.weather_entity]?.attributes?.wind_speed_unit;
       const unit=units[weatherUnit]??'kph';
+      const weather=this._hass?.states[c.weather_entity]?.attributes??{};
+      const speed=units(weather.wind_speed,weather.wind_speed_unit,'wind');
+      const bearing=compassDegrees(weather.wind_bearing);
+      if(speed!==null||bearing!==null){
+        body.innerHTML=`<div class="rose-readings">${speed===null?'':`<span>Wind speed<strong>${num(speed,' km/h',1)}</strong></span>`}${bearing===null?'':`<span>Wind from<strong>${num(Math.round(bearing)%360,'°')} ${esc(compass(weather.wind_bearing))}</strong></span>`}</div>`;
+      }
       config=c.windrose_card??{
         type:'custom:windrose-card',refresh_interval:300,data_period:{period_back:'-1d'},
         windspeed_bar_location:'right',
@@ -506,7 +513,6 @@ class WeatherForecastCard extends HTMLElement {
         }],
         rose_config:{first_segment_in_leaves:false,center_circle:{enabled:true,size:55,text:'${calm-percentage}%',text_size:34}},
         current_direction:{show_arrow:true,arrow_size:47,center_circle_size:28},
-        corner_info:{top_left:{label:'Speed',entity:c.weather_entity,attribute:'wind_speed',input_unit:unit,output_unit:'kph',precision:1},top_right:{label:'Wind from',entity:c.weather_entity,attribute:'wind_bearing',input_unit:'degrees',output_unit:'degrees',precision:0}},
         colors:{rose_lines:'rgba(198,222,238,.6)',rose_current_direction_arrow:'#ffcf79'}
       };
     } else if(key==='sun'){
