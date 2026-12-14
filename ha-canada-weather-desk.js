@@ -172,8 +172,10 @@ const WFC_CSS=`
       .popup-body.rose windrose-card{width:100%;max-width:min(980px,calc(var(--wx-frame-height) - 118px));margin:0 auto}
       .rose-readings{width:min(100%,760px)}
       .rose-credit{position:absolute;bottom:18px;left:20px;color:#e3ecf3;font-size:10px;text-shadow:0 1px 3px #000}
-      .popup-sun .popup-body{display:grid;place-items:center;padding:12px}
-      .popup-sun horizon-card{width:min(100%,1300px)}
+      .popup-sun{width:min(94vw,880px);height:auto}
+      .popup-sun .popup-body{height:auto;max-height:calc(100dvh - 48px);padding:12px}
+      .popup-sun horizon-card{width:100%}
+      .popup-aqhi,.popup-aqhi .popup-body{scrollbar-width:none}
       .popup-aqhi .popup-body{padding:12px}
       .popup-aqhi .air-note{color:var(--secondary-text-color);margin:4px 13px 0;font-size:11px;text-align:right}
       .popup-pollen{min-height:0;height:auto;width:min(94vw,880px)}
@@ -612,7 +614,8 @@ class WeatherForecastCard extends HTMLElement {
         }
         if(entities.length){
           config={type:'custom:statistics-graph-chart-card',hours_to_show:24,
-            height:Math.round(Math.max(170,body.clientHeight-125)),
+            // Leave room for the range selector, legend, time axis, and source note.
+            height:Math.max(100,body.clientHeight-(body.clientWidth<600?190:156)),
             points_per_hour:6,animate_graph:false,default_interval:'24H',
             show_interval_picker:true,interval_picker_position:'center',
             interval_options:['1H','4H','8H','12H','24H'],axis_style:'native',
