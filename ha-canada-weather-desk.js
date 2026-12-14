@@ -484,10 +484,10 @@ class WeatherForecastCard extends HTMLElement {
   }
   async _modelPm25() {
     const c=this._config;
-    const coords=this._displayCoordinates();
-    if(c.model_pm25!==true||coords.lat===null||coords.lon===null) return null;
-    const lat=(n(c.windy_lat)??coords.lat).toFixed(2);
-    const lon=(n(c.windy_lon)??coords.lon).toFixed(2);
+    // A model point is chosen independently of Home Assistant's Home zone.
+    const latitude=n(c.model_pm25_lat), longitude=n(c.model_pm25_lon);
+    if(c.model_pm25!==true||latitude===null||longitude===null||Math.abs(latitude)>90||Math.abs(longitude)>180) return null;
+    const lat=latitude.toFixed(2), lon=longitude.toFixed(2);
     const key=lat+','+lon;
     const now=Date.now();
     if(this._pm25Cache?.key===key&&now-this._pm25Cache.at<900000) return this._pm25Cache.data;
@@ -646,7 +646,11 @@ class WeatherForecastCard extends HTMLElement {
       let card;
       if(config.type.startsWith('custom:')){
         const tag=config.type.slice(7);
-        if(!customElements.get(tag)) throw new Error('Card unavailable');
+        if(!customElements.get(tag)){
+          await Promise.race([customElements.whenDefined(tag),new Promise(resolve=>setTimeout(resolve,3500))]);
+          if(this._popupToken!==token||!dialog.open) return;
+          if(!customElements.get(tag)) throw new Error('Card unavailable');
+        }
         card=document.createElement(tag);
         card.setConfig(config);
       } else {
@@ -668,8 +672,11 @@ class WeatherForecastCard extends HTMLElement {
         body.appendChild(credit);
       }
       this._popupCard=card;
-    } catch (_) {
-      if(this._popupToken===token&&dialog.open) body.append('This panel is unavailable.');
+    } catch (error) {
+      if(this._popupToken===token&&dialog.open){
+        console.warn('Canada Weather Desk popup could not load',key,error);
+        body.append('This panel is unavailable.');
+      }
     }
   }
   _render() {
