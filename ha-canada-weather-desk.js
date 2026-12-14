@@ -162,6 +162,22 @@ const WFC_CSS=`
       .wind-speed{border-width:1.8px;min-width:30px;min-height:30px;background:radial-gradient(circle at 48% 35%,color-mix(in srgb,var(--wind-color) 30%,var(--ha-card-background,#1c242f)),color-mix(in srgb,var(--wind-color) 8%,var(--ha-card-background,#1c242f)));box-shadow:inset 0 0 0 2px #17212d50}
       .wind-arrow::before{content:'';position:absolute;left:13.5px;top:0;width:10px;height:9px;background:currentColor;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%)}
       @media(max-width:600px){.popup{width:calc(100vw - 24px);border-width:6px;border-radius:16px}.popup-tabs{right:9px;bottom:9px}.popup-body.rose{padding:8px 6px 43px}}
+
+      .popup{--wx-frame-height:min(83dvh,1100px);width:min(94vw,1800px);height:var(--wx-frame-height);max-height:calc(100dvh - 24px)}
+      .popup[open]{display:grid;grid-template-rows:minmax(0,1fr)}
+      .popup-body{height:100%;overflow:auto}
+      .popup-wind .popup-body:not(.rose),.popup-radar .popup-body{overflow:hidden}
+      .popup-wind .popup-body iframe{height:100%}
+      .popup-body.rose{display:flex;flex-direction:column;justify-content:center;padding:12px 16px 52px}
+      .popup-body.rose windrose-card{width:100%;max-width:min(980px,calc(var(--wx-frame-height) - 118px));margin:0 auto}
+      .rose-readings{width:min(100%,760px)}
+      .rose-credit{position:absolute;bottom:18px;left:20px;color:#e3ecf3;font-size:10px;text-shadow:0 1px 3px #000}
+      .popup-sun .popup-body{display:grid;place-items:center;padding:12px}
+      .popup-sun horizon-card{width:min(100%,1300px)}
+      .popup-aqhi .popup-body{padding:12px}
+      .popup-aqhi .air-note{color:var(--secondary-text-color);margin:4px 13px 0;font-size:11px;text-align:right}
+      .popup-pollen{min-height:0;height:auto;width:min(94vw,880px)}
+      @media(max-width:600px){.popup{--wx-frame-height:80dvh;width:calc(100vw - 18px)}.popup-sun .popup-body,.popup-aqhi .popup-body{padding:7px}.popup-body.rose{padding:8px 6px 45px}}
     `;
 
 class WeatherForecastCard extends HTMLElement {
@@ -189,7 +205,7 @@ class WeatherForecastCard extends HTMLElement {
     c.forecast_days=Math.max(1,Math.min(15,Math.trunc(n(c.forecast_days) ?? 7))); c.hourly_hours=Math.max(1,Math.min(168,Math.trunc(n(c.hourly_hours) ?? 24))); c.pop_threshold=Math.max(0,Math.min(100,n(c.pop_threshold) ?? 40));
     this._config=c; this._precip=null; this._openPrecip=null; this._openWind=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
   }
-  set hass(hass) { const prev=this._hass, c=this._config; this._hass=hass; if(this._popupCard) this._popupCard.hass=hass; const changed=Object.entries(c || {}).some(([key,id])=>key.endsWith('_entity') && typeof id==='string' && prev?.states?.[id]!==hass?.states?.[id]); if(changed && hass?.states?.[c?.weather_entity] && this.isConnected && !this._loading && (!this._lastFetch || Date.now()-this._lastFetch>=600000)) this._refresh(); this._render(); }
+  set hass(hass) { const prev=this._hass, c=this._config; this._hass=hass; if(this._popupCard) this._popupCard.hass=this._chartHass(hass); const changed=Object.entries(c || {}).some(([key,id])=>key.endsWith('_entity') && typeof id==='string' && prev?.states?.[id]!==hass?.states?.[id]); if(changed && hass?.states?.[c?.weather_entity] && this.isConnected && !this._loading && (!this._lastFetch || Date.now()-this._lastFetch>=600000)) this._refresh(); this._render(); }
   connectedCallback() { this._render(); this._refresh(); }
   disconnectedCallback() { clearTimeout(this._timer); this._timer=null; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; }
   getCardSize() { return 9; }
@@ -447,6 +463,7 @@ class WeatherForecastCard extends HTMLElement {
     dialog.addEventListener('click',event=>{if(event.target===dialog) close();});
     dialog.addEventListener('close',()=>{
       this._popupCard=null;
+      this._popupAirState=null;
       dialog.remove();
       this.shadowRoot.querySelector(`[data-popup="${key}"]`)?.focus({preventScroll:true});
     },{once:true});
@@ -459,11 +476,44 @@ class WeatherForecastCard extends HTMLElement {
     dialog.showModal();
     this._popupContent(dialog,key==='wind'?'map':key);
   }
+
+  _chartHass(hass) {
+    const data=this._popupAirState;
+    if(!data) return hass;
+    return {...hass,states:{...hass.states,[data.entity_id]:data}};
+  }
+  async _modelPm25() {
+    const c=this._config;
+    const coords=this._displayCoordinates();
+    if(c.model_pm25!==true||coords.lat===null||coords.lon===null) return null;
+    const lat=(n(c.windy_lat)??coords.lat).toFixed(2);
+    const lon=(n(c.windy_lon)??coords.lon).toFixed(2);
+    const key=lat+','+lon;
+    const now=Date.now();
+    if(this._pm25Cache?.key===key&&now-this._pm25Cache.at<900000) return this._pm25Cache.data;
+    const params=new URLSearchParams({latitude:lat,longitude:lon,domains:'cams_global',hourly:'pm2_5',past_days:'2',forecast_days:'1',timezone:'GMT',timeformat:'unixtime'});
+    try {
+      const response=await fetch('https://air-quality-api.open-meteo.com/v1/air-quality?'+params,{signal:AbortSignal.timeout(5500)});
+      if(!response.ok) return null;
+      const h=(await response.json()).hourly;
+      const samples=(h?.time??[]).flatMap((time,i)=>{
+        const value=n(h.pm2_5?.[i]), date=time*1000;
+        return Number.isFinite(date)&&date<=now&&value!==null&&value>=0?[{at:new Date(date).toISOString(),value}]:[];
+      });
+      if(!samples.length) return null;
+      const latest=samples[samples.length-1];
+      const data={entity_id:'sensor.canada_weather_desk_model_pm25',state:String(latest.value),attributes:{unit_of_measurement:'µg/m³',friendly_name:'PM2.5 · CAMS model',samples},last_changed:latest.at,last_updated:latest.at};
+      this._pm25Cache={key,at:now,data};
+      return data;
+    } catch (_) {return null;}
+  }
+
   async _popupContent(dialog,key) {
     const body=dialog.querySelector('.popup-body'), c=this._config;
     const token=Symbol(key);
     this._popupToken=token;
     this._popupCard=null;
+    this._popupAirState=null;
     body.replaceChildren();
     body.classList.toggle('rose',key==='rose');
     body.style.removeProperty('--rose-photo');
@@ -478,8 +528,10 @@ class WeatherForecastCard extends HTMLElement {
     if(key==='map'){
       const coords=this._displayCoordinates();
       if(coords.lat===null||coords.lon===null){body.textContent='Set a location in Home Assistant or in the card configuration.';return;}
-      const lat=coords.lat.toFixed(2), lon=coords.lon.toFixed(2);
-      const params=new URLSearchParams({lat,lon,detailLat:lat,detailLon:lon,zoom:'7',level:'surface',overlay:'wind',product:'ecmwf',menu:'',marker:'true',calendar:'now',type:'map',location:'coordinates'});
+      const lat=String(n(c.windy_lat)??Number(coords.lat.toFixed(2)));
+      const lon=String(n(c.windy_lon)??Number(coords.lon.toFixed(2)));
+      const zoom=String(Math.min(18,Math.max(3,Math.round(n(c.windy_zoom)??15))));
+      const params=new URLSearchParams({lat,lon,detailLat:lat,detailLon:lon,zoom,metricWind:'km/h',metricTemp:'°C',level:'surface',overlay:'wind',product:'ecmwf',menu:'',marker:'true',calendar:'now',type:'map',location:'coordinates'});
       const frame=document.createElement('iframe');
       frame.src='https://embed.windy.com/embed2.html?'+params;
       frame.title='Windy wind forecast';
@@ -516,27 +568,48 @@ class WeatherForecastCard extends HTMLElement {
         colors:{rose_lines:'rgba(198,222,238,.6)',rose_current_direction_arrow:'#ffcf79'}
       };
     } else if(key==='sun'){
-      config=c.horizon_card??{type:'custom:horizon-card',time_format:'24',sunrise_sunset_lines:false,
-        fields:{sunrise:true,sunset:true,sunrise_tile:false,sunset_tile:false,dawn:false,noon:false,dusk:false,day_length:false,lux:false,moon_illumination:false}};
+      config=c.horizon_card??{type:'custom:horizon-card',time_format:'24',sunrise_sunset_lines:true,night_swap:true,
+        fields:{sunrise:true,sunset:true,sunrise_tile:false,sunset_tile:false,dawn:true,noon:true,dusk:true,day_length:true,
+          sun_azimuth:true,sun_elevation:true,lux:false,moonrise:true,moonset:true,moon_phase:true,moon_azimuth:true,
+          moon_elevation:true,moon_illumination:true}};
     } else if(key==='radar'){
       const coords=this._displayCoordinates();
-      config=c.radar_card??{type:'custom:weather-radar-card',wind_source:'dwd_aicon',past_minutes:240,map_style:'Auto',center_latitude:coords.lat??undefined,center_longitude:coords.lon??undefined,zoom_level:6,show_playback:true,show_snow:true,show_range:true,show_scale:true,show_layer_toggles:true,show_recenter:true,show_zoom:true,smooth_animation:true,motion_compensation:true};
+      config=c.radar_card??{type:'custom:weather-radar-card',height:`${Math.max(180,body.clientHeight)}px`,wind_source:'dwd_aicon',past_minutes:240,map_style:'Auto',center_latitude:coords.lat??undefined,center_longitude:coords.lon??undefined,zoom_level:6,show_playback:true,show_snow:true,show_range:true,show_scale:true,show_layer_toggles:true,show_recenter:true,show_zoom:true,smooth_animation:true,motion_compensation:true};
+
     } else if(key==='aqhi'){
       const value=n(this._state(c.aqhi_entity));
       const location=first(this._hass?.states[c.aqhi_entity]?.attributes?.location,c.aqhi_label);
       const color=value===null?'#98aec3':value<=3?'#74c7ff':value<=6?'#f2d478':value<=10?'#f69561':'#ee7982';
       const label=location?`${location} AQHI`:'AQHI';
-      if(c.aqhi_entity&&customElements.get('statistics-graph-chart-card')){
-        config={type:'custom:statistics-graph-chart-card',hours_to_show:24,
-          height:Math.round(Math.max(170,Math.min(460,window.innerHeight*.54))),
-          points_per_hour:6,animate_graph:false,default_interval:'24H',
-          show_interval_picker:true,interval_picker_position:'center',
-          interval_options:['1H','4H','8H','12H','24H'],axis_style:'native',
-          align_header:'center',state_layout:'horizontal',data_source:'history',
-          show_state:true,show_grid:false,card_shadow:false,show_tooltip_total:false,
-          entities:[{entity:c.aqhi_entity,name:label,color:'#57bce9',decimals:1,
-            align_state:'center',line_width:2.6,fill_opacity:.44,gradient:true}]};
-      } else {
+      const states=this._hass?.states??{};
+      const co2=states[c.co2_entity]?c.co2_entity:null;
+      const particulate=states[c.pm25_entity]?c.pm25_entity:null;
+      if((c.aqhi_entity||co2||particulate||c.model_pm25)&&customElements.get('statistics-graph-chart-card')){
+        if(!particulate&&c.model_pm25===true) body.textContent='Loading air-quality history…';
+        const model=particulate?null:await this._modelPm25();
+        if(this._popupToken!==token||!dialog.open) return;
+        body.replaceChildren();
+        this._popupAirState=model;
+        const series=(entity,name,color,decimals)=>({entity,name,color,decimals,align_state:'center',line_width:2.6,fill_opacity:.44,gradient:true});
+        const entities=[];
+        if(c.aqhi_entity&&!co2) entities.push(series(c.aqhi_entity,label,'#57bce9',1));
+        if(co2) entities.push(series(co2,'CO₂','#57bce9',0));
+        if(particulate) entities.push({...series(particulate,'PM2.5','#f2bf66',1),y_axis:entities.length?'secondary':'primary'});
+        if(model){
+          entities.push({...series(model.entity_id,'PM2.5 · CAMS model','#f2bf66',1),y_axis:entities.length?'secondary':'primary',
+            data_attribute:'samples',data_time_field:'at',data_value_field:'value'});
+        }
+        if(entities.length){
+          config={type:'custom:statistics-graph-chart-card',hours_to_show:24,
+            height:Math.round(Math.max(170,body.clientHeight-125)),
+            points_per_hour:6,animate_graph:false,default_interval:'24H',
+            show_interval_picker:true,interval_picker_position:'center',
+            interval_options:['1H','4H','8H','12H','24H'],axis_style:'native',
+            align_header:'center',state_layout:'horizontal',data_source:'history',
+            show_y2_axis:entities.length>1,show_state:true,show_grid:false,card_shadow:false,show_tooltip_total:false,entities};
+        }
+      }
+      if(!config){
         body.innerHTML=`<div class="aqhi-reading" style="--aq-color:${color}"><strong>${value===null?EMPTY:esc(value)}</strong><div><b>${esc(label)}</b><span>${aqRisk(value)}</span></div></div>`;
         if(c.aqhi_entity) config={type:'history-graph',hours_to_show:24,entities:[{entity:c.aqhi_entity,name:label}]};
       }
@@ -580,8 +653,20 @@ class WeatherForecastCard extends HTMLElement {
         if(!helpers) throw new Error('Dashboard helpers unavailable');
         card=helpers.createCardElement(config);
       }
-      card.hass=this._hass;
+      card.hass=this._chartHass(this._hass);
       body.appendChild(card);
+      if(key==='aqhi'&&this._popupAirState){
+        const note=document.createElement('p');
+        note.className='air-note';
+        note.textContent='PM2.5 estimated by CAMS global via Open-Meteo';
+        body.appendChild(note);
+      }
+      if(key==='rose'&&body.style.getPropertyValue('--rose-photo')&&c.windrose_credit){
+        const credit=document.createElement('span');
+        credit.className='rose-credit';
+        credit.textContent=c.windrose_credit;
+        body.appendChild(credit);
+      }
       this._popupCard=card;
     } catch (_) {
       if(this._popupToken===token&&dialog.open) body.append('This panel is unavailable.');
