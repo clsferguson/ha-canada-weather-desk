@@ -35,12 +35,12 @@ weather_entity: weather.your_city
 | `warnings_entity`, `watches_entity`, `advisory_entity`, `statements_entity`, `alerts_url` | Add alert sensors and an optional details link. |
 | `aqhi_entity`, `aqhi_label` | Show your AQHI sensor and its last 24 hours of history. |
 | `sun_entity` | Sun entity for sunrise and sunset. Defaults to `sun.sun`. |
-| `pollen_entity`, `pollen_detail_entities`, `pollen_url`, `pollen_link_label` | Add your own pollen sensor, a list of detail sensors, or a forecast link. The card does not fetch live pollen itself. |
+| `pollen_entity`, `pollen_detail_entities`, `pollen_url`, `pollen_link_label`, `pollen_embed` | Add your own pollen sensor, a list of detail sensors, or a forecast link. Set `pollen_embed: true` to show the linked HTTPS page in the popup, if the provider permits embedding. |
 | `windrose_card`, `horizon_card`, `radar_card` | Override the Lovelace configuration for the corresponding popup card. |
 | `pop_threshold` | Minimum Environment Canada precipitation chance used for the brief precipitation outlook. Defaults to 40%. |
 
 Environment Canada and Open-Meteo amounts are identified separately from precipitation probability. Open-Meteo is queried from the browser only if the card has coordinates and needs fallback forecast or amount data. Missing amounts are displayed as a dash. Windy loads when its popup opens. Maps use the card coordinates if set and Home Assistant's location otherwise.
 
-Install [Wind Rose Card](https://github.com/aukedejong/lovelace-windrose-card), [Horizon Card](https://github.com/rejuvenate/lovelace-horizon-card), or [Weather Radar Card](https://github.com/jpettitt/weather-radar-card) to use their respective popups. Windy uses its embedded map. AQHI history uses Home Assistant's built-in history graph and Recorder data.
+Install [Wind Rose Card](https://github.com/aukedejong/lovelace-windrose-card), [Horizon Card](https://github.com/rejuvenate/lovelace-horizon-card), or [Weather Radar Card](https://github.com/jpettitt/weather-radar-card) to use their respective popups. Windy uses its embedded map. AQHI history uses Recorder data. Install [Statistics Graph Chart Card](https://github.com/cataseven/Statistics-Graph-Chart-Card) for a styled chart with a time-range picker. The built-in history graph is the fallback.
 
 The popup layout was inspired by [sygad's Home Assistant weather dashboard](https://github.com/sygad/ha-weather-dashboard).
