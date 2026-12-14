@@ -57,8 +57,12 @@ install the optional server companion once. Without it, leave `pollen_api`
 unset and continue using pollen entities or a forecast link.
 
 1. Copy [`custom_components/canada_weather_desk_pollen`](custom_components/canada_weather_desk_pollen)
-   into Home Assistant's `custom_components/` directory. HACS installs the
-   dashboard JavaScript, not this companion.
+   into Home Assistant's `custom_components/` directory. If the release has a
+   `canada-weather-desk-pollen-companion.zip` asset, extract it into the Home
+   Assistant configuration folder instead; merge the existing directories.
+   A Marketplace/HACS update installs only the dashboard JavaScript. Until
+   this companion is loaded and `pollen_api: true` is set, the popup keeps
+   its existing pollen entities or fallback link.
 2. Enable [Google Pollen API](https://developers.google.com/maps/documentation/pollen/get-api-key)
    in your Google Cloud project. Restrict the key to Pollen API and set a
    [daily forecast quota](https://developers.google.com/maps/documentation/pollen/usage-and-billing#adjust-quota)
