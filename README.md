@@ -80,8 +80,10 @@ To disable the provider everywhere, turn off **Enable Google Pollen** in options
 
 Opening the dashboard or the Pollen popup uses the same forecast lookup. The
 card hides Pollen if all five forecast days show zero or out-of-season pollen
-for every type, and keeps it visible if any data is missing or the API fails.
-Once a quiet forecast expires, the tile returns without a background request. All devices using the same
+for every type, or if Google responds successfully with no usable pollen
+forecast. API errors and partially available forecasts keep the tile visible
+unless the full quiet-forecast rule is met. When the cached response expires,
+the tile returns without a background request. All devices using the same
 Home Assistant instance share one memory-only result and one request window
 for 80 minutes. Cards for another location wait for that window to end
 instead of showing the wrong forecast or starting another request. The

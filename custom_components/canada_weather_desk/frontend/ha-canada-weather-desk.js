@@ -552,7 +552,8 @@ class WeatherForecastCard extends HTMLElement {
   }
 
   _applyPollenVisibility(result) {
-    const seconds=result?.status==='quiet'?Number(result.quiet_for_seconds):0;
+    const hide=result?.status==='quiet'||result?.status==='no_data';
+    const seconds=hide?Number(result.hide_for_seconds):0;
     const before=this._pollenQuietUntil>Date.now();
     clearTimeout(this._pollenVisibilityTimer);
     this._pollenQuietUntil=seconds>0?Date.now()+Math.min(seconds,4800)*1000:0;
