@@ -210,11 +210,12 @@ class WeatherForecastCard extends HTMLElement {
     if ((c.lat!=null||c.lon!=null)&&(n(c.lat)===null||n(c.lon)===null||Math.abs(Number(c.lat))>90||Math.abs(Number(c.lon))>180)) throw new Error('Set both lat and lon to valid coordinates');
     try { new Intl.DateTimeFormat('en',{timeZone:c.timezone}); } catch (_) { throw new Error('Invalid timezone'); }
     c.forecast_days=Math.max(1,Math.min(15,Math.trunc(n(c.forecast_days) ?? 7))); c.hourly_hours=Math.max(1,Math.min(168,Math.trunc(n(c.hourly_hours) ?? 24))); c.pop_threshold=Math.max(0,Math.min(100,n(c.pop_threshold) ?? 40));
-    this._config=c; this._precip=null; this._openPrecip=null; this._openWind=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
+    this._resetPollenVisibility();
+    this._config=c; this._checkPollenVisibility(); this._precip=null; this._openPrecip=null; this._openWind=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
   }
-  set hass(hass) { const prev=this._hass, c=this._config; this._hass=hass; if(this._popupCard) this._popupCard.hass=this._chartHass(hass); const changed=Object.entries(c || {}).some(([key,id])=>key.endsWith('_entity') && typeof id==='string' && prev?.states?.[id]!==hass?.states?.[id]); if(changed && hass?.states?.[c?.weather_entity] && this.isConnected && !this._loading && (!this._lastFetch || Date.now()-this._lastFetch>=600000)) this._refresh(); this._render(); }
-  connectedCallback() { this._render(); this._refresh(); }
-  disconnectedCallback() { clearTimeout(this._timer); this._timer=null; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; }
+  set hass(hass) { const prev=this._hass, c=this._config; this._hass=hass; this._checkPollenVisibility(); if(this._popupCard) this._popupCard.hass=this._chartHass(hass); const changed=Object.entries(c || {}).some(([key,id])=>key.endsWith('_entity') && typeof id==='string' && prev?.states?.[id]!==hass?.states?.[id]); if(changed && hass?.states?.[c?.weather_entity] && this.isConnected && !this._loading && (!this._lastFetch || Date.now()-this._lastFetch>=600000)) this._refresh(); this._render(); }
+  connectedCallback() { this._checkPollenVisibility(); this._render(); this._refresh(); }
+  disconnectedCallback() { this._resetPollenVisibility(); clearTimeout(this._timer); this._timer=null; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; }
   getCardSize() { return 9; }
   _state(id) { const s=this._hass?.states?.[id]; return first(s?.state); }
   _sensor(id, type, fallbackUnit) { const s=this._hass?.states?.[id]; return units(first(s?.state),s?.attributes?.unit_of_measurement || fallbackUnit,type); }
@@ -520,6 +521,48 @@ class WeatherForecastCard extends HTMLElement {
       Boolean(this._hass?.services?.canada_weather_desk?.get_pollen_forecast);
   }
 
+  _resetPollenVisibility() {
+    this._pollenViewCheck=null;
+    this._pollenQuietUntil=0;
+    clearTimeout(this._pollenVisibilityTimer);
+  }
+
+  _checkPollenVisibility() {
+    // One on-demand lookup when the dashboard opens, using the same server cache
+    // as the popup. Changes to unrelated Home Assistant entities never poll Google.
+    if(!this.isConnected||!this._config||!this._googlePollenEnabled()){
+      if(this._pollenViewCheck) this._resetPollenVisibility();
+      return;
+    }
+    if(this._pollenViewCheck) return;
+    const lat=n(this._config.lat), lon=n(this._config.lon);
+    if(lat===null||lon===null) return;
+    const view={};
+    this._pollenViewCheck=view;
+    this._requestPollen(lat,lon).then(reply=>{
+      if(this._pollenViewCheck===view) this._applyPollenVisibility(reply?.response);
+    }).catch(()=>{}); // Unknown is visible; the popup can show the diagnostic.
+  }
+
+  async _requestPollen(lat,lon) {
+    return this._hass.callWS({
+      type:'call_service',domain:'canada_weather_desk',service:'get_pollen_forecast',
+      service_data:{latitude:lat,longitude:lon},return_response:true
+    });
+  }
+
+  _applyPollenVisibility(result) {
+    const seconds=result?.status==='quiet'?Number(result.quiet_for_seconds):0;
+    const before=this._pollenQuietUntil>Date.now();
+    clearTimeout(this._pollenVisibilityTimer);
+    this._pollenQuietUntil=seconds>0?Date.now()+Math.min(seconds,4800)*1000:0;
+    if(this._pollenQuietUntil>0) this._pollenVisibilityTimer=setTimeout(()=>{
+      this._pollenQuietUntil=0;
+      this._render(); // Expiry only restores the tile; it does not fetch.
+    },Math.max(1,this._pollenQuietUntil-Date.now()));
+    if(before!==(this._pollenQuietUntil>Date.now())) this._render();
+  }
+
   async _loadPollenForecast(dialog,body,token) {
     const status=document.createElement('div');
     status.setAttribute('role','status');
@@ -532,11 +575,10 @@ class WeatherForecastCard extends HTMLElement {
     }
     let rows, forecastStatus;
     try {
-      const reply=await this._hass.callWS({
-        type:'call_service',domain:'canada_weather_desk',service:'get_pollen_forecast',
-        service_data:{latitude:lat,longitude:lon},return_response:true
-      });
+      const view=this._pollenViewCheck;
+      const reply=await this._requestPollen(lat,lon);
       if(this._popupToken!==token||!dialog.open) return false;
+      if(this._pollenViewCheck===view) this._applyPollenVisibility(reply?.response);
       if(reply?.response?.cooldown){
         status.textContent='The pollen request limit is active for another location. Try again later.';
         return true;
@@ -550,6 +592,7 @@ class WeatherForecastCard extends HTMLElement {
     }
     if(!Array.isArray(rows)||!rows.length){
       const messages={
+        quiet:'Google reports no pollen potential over the next five days.',
         no_data:'Google has no pollen index values for this location over the next five days. This can happen outside pollen season.',
         access_denied:'Google denied access to the Pollen API. Check that it is enabled and that the key allows requests from your Home Assistant server.',
         quota:'Google rejected the request because of a usage limit. Check your Pollen API quotas.',
@@ -795,7 +838,7 @@ class WeatherForecastCard extends HTMLElement {
       if(c.aqhi_entity) metrics.push(this._popupMetric('aqhi',c.aqhi_label,aq===null?'Unavailable':String(aq),aqRisk(aq),aqClass));
       if(sunrise) metrics.push(this._popupMetric('sun','Sunrise (next)',sunrise));
       if(sunset) metrics.push(this._popupMetric('sun','Sunset (next)',sunset));
-      if(this._googlePollenEnabled()||c.pollen_entity||c.pollen_url) metrics.push(this._popupMetric('pollen','Pollen',this._state(c.pollen_entity)??'Local forecast'));
+      if(!(this._pollenQuietUntil>Date.now())&&(this._googlePollenEnabled()||c.pollen_entity||c.pollen_url)) metrics.push(this._popupMetric('pollen','Pollen',this._state(c.pollen_entity)??'Local forecast'));
       const lows=m.days.map(x=>n(x.low)).filter(x=>x!==null), highs=m.days.map(x=>n(x.high)).filter(x=>x!==null), min=lows.length?Math.min(...lows):0,max=highs.length?Math.max(...highs):1,range=Math.max(1,max-min);
       const days=m.days.map((x,i)=>{
         const co=x.ec?ecCondition(null,x.day?.icon_code ?? x.night?.icon_code):cond(x.condition,x.code), night=x.night?ecCondition(null,x.night.icon_code):null;
