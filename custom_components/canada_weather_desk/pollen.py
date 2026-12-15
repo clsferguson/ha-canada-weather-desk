@@ -59,6 +59,7 @@ class PollenCache:
         self.lock = asyncio.Lock()
         self.deadline = 0.0
         self.rows = []
+        self.status = "no_data"
         self.location = None
         self.cancel_expiry = None
 
@@ -76,6 +77,7 @@ class PollenCache:
             self.cancel_expiry()
             self.cancel_expiry = None
         self.rows = []
+        self.status = "no_data"
 
     async def _fetch(self, location):
         latitude, longitude = location
@@ -92,7 +94,24 @@ class PollenCache:
             timeout=aiohttp.ClientTimeout(total=12),
             allow_redirects=False,
         ) as response:
-            return await response.json() if response.status == 200 else None
+            if response.status == 200:
+                return await response.json(), "ok"
+            if response.status in (401, 403):
+                return None, "access_denied"
+            if response.status == 429:
+                return None, "quota"
+            if response.status == 400:
+                # Do not return or log Google's error message or request details.
+                try:
+                    body = await response.json()
+                    details = body.get("error", {}).get("details", [])
+                    if any(isinstance(item, dict) and item.get("reason") == "API_KEY_INVALID"
+                           for item in details):
+                        return None, "access_denied"
+                except (aiohttp.ContentTypeError, AttributeError, TypeError, ValueError):
+                    pass
+                return None, "request_rejected"
+            return None, "upstream_error"
 
     async def get(self, latitude, longitude):
         location = (round(latitude, 2), round(longitude, 2))
@@ -104,14 +123,18 @@ class PollenCache:
                 # Never display one location's forecast on a card for another.
                 if self.location != location:
                     return {"days": [], "cached": False, "cooldown": True}
-                return {"days": self.rows, "cached": True}
+                return {"days": self.rows, "cached": True, "status": self.status}
             self.clear()
             self.location = location
             self.deadline = now + TTL
             try:
-                self.rows = forecast_rows(await self._fetch(location))
+                payload, self.status = await self._fetch(location)
+                if self.status == "ok":
+                    self.rows = forecast_rows(payload)
+                    if not self.rows:
+                        self.status = "no_data"
             except (HomeAssistantError, aiohttp.ClientError, OSError, TypeError, ValueError, KeyError):
-                self.rows = []
+                self.status = "upstream_error"
             if self.rows:
                 deadline = self.deadline
 
@@ -124,4 +147,4 @@ class PollenCache:
                 self.cancel_expiry = async_call_later(
                     self.hass, max(0, deadline - monotonic()), expire
                 )
-            return {"days": self.rows, "cached": False}
+            return {"days": self.rows, "cached": False, "status": self.status}
