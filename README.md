@@ -78,7 +78,10 @@ tree, grass and weed. A dash means no value was supplied, not zero. Keep
 without disabling them for the household, set `pollen_api: false` on that card.
 To disable the provider everywhere, turn off **Enable Google Pollen** in options.
 
-The first popup open fetches the pollen forecast. All devices using the same
+Opening the dashboard or the Pollen popup uses the same forecast lookup. The
+card hides Pollen if all five forecast days show zero or out-of-season pollen
+for every type, and keeps it visible if any data is missing or the API fails.
+Once a quiet forecast expires, the tile returns without a background request. All devices using the same
 Home Assistant instance share one memory-only result and one request window
 for 80 minutes. Cards for another location wait for that window to end
 instead of showing the wrong forecast or starting another request. The

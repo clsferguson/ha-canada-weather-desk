@@ -15,6 +15,7 @@ from homeassistant.helpers.event import async_call_later
 from .const import CONF_POLLEN_ENABLED
 
 TTL = 80 * 60
+DAYS = 5
 TYPES = {"TREE", "GRASS", "WEED"}
 URL = "https://pollen.googleapis.com/v1/forecast:lookup"
 
@@ -25,7 +26,7 @@ def forecast_rows(content):
     if not isinstance(days, list):
         return []
     rows = []
-    for entry in days[:5]:
+    for entry in days[:DAYS]:
         if not isinstance(entry, dict) or not isinstance(entry.get("date"), dict):
             continue
         try:
@@ -50,6 +51,44 @@ def forecast_rows(content):
     return rows
 
 
+def forecast_is_quiet(content):
+    """Require a full forecast and affirmative evidence for every pollen type."""
+    days = content.get("dailyInfo") if isinstance(content, dict) else None
+    if not isinstance(days, list) or len(days) < DAYS:
+        return False
+    previous = None
+    for entry in days[:DAYS]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("date"), dict):
+            return False
+        raw_date = entry["date"]
+        try:
+            current = date(raw_date["year"], raw_date["month"], raw_date["day"])
+        except (ValueError, TypeError, KeyError):
+            return False
+        if previous is not None and (current - previous).days != 1:
+            return False
+        previous = current
+        quiet = set()
+        items = entry.get("pollenTypeInfo")
+        for item in items if isinstance(items, list) else ():
+            if not isinstance(item, dict):
+                continue
+            code = item.get("code")
+            if not isinstance(code, str) or code not in TYPES:
+                continue
+            info = item.get("indexInfo")
+            value = info.get("value") if isinstance(info, dict) else None
+            if code in quiet or not (
+                (type(value) is int and value == 0)
+                or (info is None and item.get("inSeason") is False)
+            ):
+                return False
+            quiet.add(code)
+        if quiet != TYPES:
+            return False
+    return True
+
+
 class PollenCache:
     """One cache per installation, shared by all dashboard clients."""
 
@@ -60,6 +99,7 @@ class PollenCache:
         self.deadline = 0.0
         self.rows = []
         self.status = "no_data"
+        self.quiet = False
         self.location = None
         self.cancel_expiry = None
 
@@ -78,6 +118,7 @@ class PollenCache:
             self.cancel_expiry = None
         self.rows = []
         self.status = "no_data"
+        self.quiet = False
 
     async def _fetch(self, location):
         latitude, longitude = location
@@ -87,7 +128,7 @@ class PollenCache:
             params={
                 "location.latitude": latitude,
                 "location.longitude": longitude,
-                "days": 5,
+                "days": DAYS,
                 "plantsDescription": "false",
             },
             headers={"X-Goog-Api-Key": self.options[CONF_API_KEY]},
@@ -113,6 +154,12 @@ class PollenCache:
                 return None, "request_rejected"
             return None, "upstream_error"
 
+    def _result(self, *, cached):
+        result = {"days": self.rows, "cached": cached, "status": self.status}
+        if self.quiet:
+            result["quiet_for_seconds"] = max(0, self.deadline - monotonic())
+        return result
+
     async def get(self, latitude, longitude):
         location = (round(latitude, 2), round(longitude, 2))
         async with self.lock:
@@ -123,7 +170,7 @@ class PollenCache:
                 # Never display one location's forecast on a card for another.
                 if self.location != location:
                     return {"days": [], "cached": False, "cooldown": True}
-                return {"days": self.rows, "cached": True, "status": self.status}
+                return self._result(cached=True)
             self.clear()
             self.location = location
             self.deadline = now + TTL
@@ -131,20 +178,24 @@ class PollenCache:
                 payload, self.status = await self._fetch(location)
                 if self.status == "ok":
                     self.rows = forecast_rows(payload)
-                    if not self.rows:
+                    self.quiet = forecast_is_quiet(payload)
+                    if self.quiet:
+                        self.status = "quiet"
+                    elif not self.rows:
                         self.status = "no_data"
             except (HomeAssistantError, aiohttp.ClientError, OSError, TypeError, ValueError, KeyError):
                 self.status = "upstream_error"
-            if self.rows:
+            if self.rows or self.quiet:
                 deadline = self.deadline
 
                 @callback
                 def expire(_now):
                     if self.deadline == deadline:
                         self.rows = []
+                        self.quiet = False
                         self.cancel_expiry = None
 
                 self.cancel_expiry = async_call_later(
                     self.hass, max(0, deadline - monotonic()), expire
                 )
-            return {"days": self.rows, "cached": False, "status": self.status}
+            return self._result(cached=False)
