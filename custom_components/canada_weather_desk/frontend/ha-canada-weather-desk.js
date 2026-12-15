@@ -530,7 +530,7 @@ class WeatherForecastCard extends HTMLElement {
       status.textContent='Set this weather card’s latitude and longitude to see a pollen forecast.';
       return true;
     }
-    let rows;
+    let rows, forecastStatus;
     try {
       const reply=await this._hass.callWS({
         type:'call_service',domain:'canada_weather_desk',service:'get_pollen_forecast',
@@ -542,11 +542,21 @@ class WeatherForecastCard extends HTMLElement {
         return true;
       }
       rows=reply?.response?.days;
+      forecastStatus=reply?.response?.status;
     } catch (_) {
       if(this._popupToken!==token||!dialog.open) return false;
+      status.textContent='Home Assistant couldn’t load the pollen forecast. Reload the dashboard and try again.';
+      return true;
     }
     if(!Array.isArray(rows)||!rows.length){
-      status.textContent='Pollen forecast unavailable right now.';
+      const messages={
+        no_data:'Google has no pollen index values for this location over the next five days. This can happen outside pollen season.',
+        access_denied:'Google denied access to the Pollen API. Check that it is enabled and that the key allows requests from your Home Assistant server.',
+        quota:'Google rejected the request because of a usage limit. Check your Pollen API quotas.',
+        request_rejected:'Google rejected the request. Check the weather card coordinates and whether Google covers this location.',
+        upstream_error:'Home Assistant couldn’t get a response from Google Pollen. Try again later.'
+      };
+      status.textContent=Object.hasOwn(messages,forecastStatus)?messages[forecastStatus]:'Pollen forecast unavailable right now.';
       return true;
     }
     status.textContent='Pollen forecast (index 0–5)';
