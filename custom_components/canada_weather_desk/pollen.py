@@ -98,7 +98,7 @@ class PollenCache:
         self.lock = asyncio.Lock()
         self.deadline = 0.0
         self.rows = []
-        self.status = "no_data"
+        self.status = "not_checked"
         self.quiet = False
         self.location = None
         self.cancel_expiry = None
@@ -117,7 +117,7 @@ class PollenCache:
             self.cancel_expiry()
             self.cancel_expiry = None
         self.rows = []
-        self.status = "no_data"
+        self.status = "not_checked"
         self.quiet = False
 
     async def _fetch(self, location):
@@ -156,8 +156,8 @@ class PollenCache:
 
     def _result(self, *, cached):
         result = {"days": self.rows, "cached": cached, "status": self.status}
-        if self.quiet:
-            result["quiet_for_seconds"] = max(0, self.deadline - monotonic())
+        if self.status in {"quiet", "no_data"}:
+            result["hide_for_seconds"] = max(0, self.deadline - monotonic())
         return result
 
     async def get(self, latitude, longitude):
