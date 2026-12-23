@@ -4,8 +4,8 @@ A Home Assistant dashboard card for Environment Canada forecasts. It combines de
 
 ## Features
 
-- Environment Canada current conditions, alerts, and local day and night forecast text.
-- An hourly temperature chart with a temperature-coloured line, precipitation amount in millimetres, precipitation chance, and wind speed and direction. Drag on desktop, swipe on a touchscreen, or use the arrow keys.
+- Environment Canada current conditions, alerts, and local day and night forecast text. When coordinates are configured, the displayed current wind and gusts use Open-Meteo model data.
+- An hourly temperature chart with a temperature-coloured line, precipitation amount in millimetres, precipitation chance, and modeled wind speed and direction from Open-Meteo (Environment Canada fallback). Drag on desktop, swipe on a touchscreen, or use the arrow keys.
 - Expandable daily forecasts with wrapping summaries and high/low temperature ranges.
 - A Windy map and optional wind rose, Horizon, radar, AQHI history, and pollen details.
 
@@ -38,8 +38,8 @@ weather_entity: weather.your_city
 | `location_label`, `timezone` | Override the weather entity display name or Home Assistant time zone. |
 | `forecast_days`, `hourly_hours`, `show_chart` | Defaults are 7 days, 24 hours, and a visible temperature and precipitation chart. |
 | `alerts_config_entry_id` | Enables the Environment Canada alert and hourly precipitation amount actions. Use your Environment Canada config entry ID. In Developer Tools → Template, render `{{ config_entry_id('weather.your_city') }}` to find it. |
-| `lat`, `lon` | Set both in decimal degrees to enable the Open-Meteo fallback and set the map location. |
-| `precise_wind` | Set to `true` with coordinates to use Open-Meteo degree bearings where Environment Canada supplies only compass text. Environment Canada still supplies the hourly wind speeds. |
+| `lat`, `lon` | Set both in decimal degrees to enable Open-Meteo current and hourly wind data, forecast fallback, and map location. |
+| `precise_wind` | Set to `true` to use Open-Meteo degree bearings for hours where Environment Canada wind speed is used as a fallback and only compass text is supplied. |
 | `windy_lat`, `windy_lon`, `windy_zoom` | Override the Windy opening center and zoom. The default zoom is 15. Winds display in km/h. |
 | `windrose_background`, `windrose_credit` | Optional local or HTTPS image URL and attribution for the wind rose popup. |
 | `observation_time_entity`, `high_entity`, `low_entity`, `normal_high_entity`, `normal_low_entity`, `summary_entity` | Add readings from your Environment Canada sensors as available. |
@@ -52,7 +52,7 @@ weather_entity: weather.your_city
 | `windrose_card`, `horizon_card`, `radar_card` | Override the Lovelace configuration for the corresponding popup card. |
 | `pop_threshold` | Minimum Environment Canada precipitation chance used for the brief precipitation outlook. Defaults to 40%. |
 
-Environment Canada and Open-Meteo amounts are identified separately from precipitation probability. Open-Meteo is queried from the browser only if the card has coordinates and needs fallback forecast, amounts, opted-in degree bearings, or opted-in modeled PM2.5. Missing amounts are displayed as a dash. Windy loads when its popup opens. Maps use the card coordinates if set and Home Assistant's location otherwise.
+Environment Canada and Open-Meteo amounts are identified separately from precipitation probability. With coordinates configured, Open-Meteo Best Match supplies current wind, gusts, and hourly wind at 10 m height; the chart rounds values to the nearest whole km/h. Current wind is modeled rather than measured. Missing wind data falls back to Environment Canada; source attribution is shown in the card. The same wind request also retrieves any missing precipitation amounts. Open-Meteo can additionally supply fallback forecasts and opted-in modeled PM2.5. Missing amounts are displayed as a dash. Windy loads when its popup opens. Maps use the card coordinates if set and Home Assistant's location otherwise.
 
 Install [Wind Rose Card](https://github.com/aukedejong/lovelace-windrose-card), [Horizon Card](https://github.com/rejuvenate/lovelace-horizon-card), or [Weather Radar Card](https://github.com/jpettitt/weather-radar-card) to use their respective popups. Windy uses its embedded map. AQHI history uses Recorder data. Install [Statistics Graph Chart Card](https://github.com/cataseven/Statistics-Graph-Chart-Card) for a styled chart with a time-range picker. The built-in history graph is the fallback.
 
