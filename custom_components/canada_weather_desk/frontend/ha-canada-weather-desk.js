@@ -211,7 +211,7 @@ class WeatherForecastCard extends HTMLElement {
     try { new Intl.DateTimeFormat('en',{timeZone:c.timezone}); } catch (_) { throw new Error('Invalid timezone'); }
     c.forecast_days=Math.max(1,Math.min(15,Math.trunc(n(c.forecast_days) ?? 7))); c.hourly_hours=Math.max(1,Math.min(168,Math.trunc(n(c.hourly_hours) ?? 24))); c.pop_threshold=Math.max(0,Math.min(100,n(c.pop_threshold) ?? 40));
     this._resetPollenVisibility();
-    this._config=c; this._checkPollenVisibility(); this._precip=null; this._openPrecip=null; this._openWind=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
+    this._config=c; this._checkPollenVisibility(); this._precip=null; this._openPrecip=null; this._openWind=null; this._openCurrentWind=null; this._data=null; this._ec=null; this._ecNarrative=null; this._alerts=null; this._lastFetch=0; this._lastEntityUpdate=null; this._error=false; this._abort?.abort(); this._request++; this._pendingRefresh=this._loading; clearTimeout(this._timer); this._render(); if(this.isConnected && !this._loading) this._refresh();
   }
   set hass(hass) { const prev=this._hass, c=this._config; this._hass=hass; this._checkPollenVisibility(); if(this._popupCard) this._popupCard.hass=this._chartHass(hass); const changed=Object.entries(c || {}).some(([key,id])=>key.endsWith('_entity') && typeof id==='string' && prev?.states?.[id]!==hass?.states?.[id]); if(changed && hass?.states?.[c?.weather_entity] && this.isConnected && !this._loading && (!this._lastFetch || Date.now()-this._lastFetch>=600000)) this._refresh(); this._render(); }
   connectedCallback() { this._checkPollenVisibility(); this._render(); this._refresh(); }
@@ -247,35 +247,40 @@ class WeatherForecastCard extends HTMLElement {
       if(request!==this._request) return;
       const forecast=result?.[c.weather_entity], start=Math.floor(Date.now()/3600000)*3600000;
       const hasEc=Array.isArray(forecast?.daily_forecast) && forecast.daily_forecast.some(x=>x && localDay(x.timestamp,this._timezone())>=dayKey(Date.now(),this._timezone()) && ['high','low'].includes(x.temperature_class)) && Array.isArray(forecast?.hourly_forecast) && forecast.hourly_forecast.some(x=>x && Number.isFinite(Date.parse(x.timestamp)) && Date.parse(x.timestamp)>=start && n(x.temperature)!==null);
-      let data=null, openPrecip=null, openWind=null, ecPrecip=null;
+      let data=null, openPrecip=null, openWind=null, openCurrentWind=null, ecPrecip=null;
       if(hasEc){
         const response=await Promise.race([precipitation,new Promise(resolve=>setTimeout(()=>resolve(null),4500))]);
         ecPrecip=new Map((Array.isArray(response?.hourly)?response.hourly:[]).map(x=>[Date.parse(x.timestamp),ecAmount(x)]));
         const hours=forecast.hourly_forecast.filter(x=>Date.parse(x?.timestamp)>=start).slice(0,c.hourly_hours);
         const needPrecip=hours.some(x=>ecPrecip.get(Date.parse(x.timestamp))==null);
-        const needWind=c.precise_wind===true&&hours.some(x=>n(x.wind_direction)===null);
-        if(coords&&(needWind||needPrecip)){
-          const fields=[needPrecip?'precipitation':null,needWind?'wind_direction_10m':null].filter(Boolean);
-          const params=new URLSearchParams({...coords,timezone:'GMT',timeformat:'unixtime',forecast_days:String(Math.max(2,Math.ceil(c.hourly_hours/24)+1)),hourly:fields.join(',')});
+        if(coords){
+          // Use the same Open-Meteo Best Match model for current and hourly wind.
+          // Fetch wind and any missing precipitation in one request.
+          const windFields='wind_speed_10m,wind_direction_10m,wind_gusts_10m';
+          const fields=[needPrecip?'precipitation':null,windFields].filter(Boolean);
+          const params=new URLSearchParams({...coords,timezone:'GMT',timeformat:'unixtime',wind_speed_unit:'kmh',forecast_days:String(Math.max(2,Math.ceil(c.hourly_hours/24)+1)),hourly:fields.join(','),current:windFields});
           try {
-            const h=(await fetchForecast(params)).hourly;
+            const body=await fetchForecast(params), h=body.hourly;
             // Open-Meteo accumulates over the preceding hour. Associate each
             // amount with the hour that starts one hour before its timestamp.
             if(needPrecip) openPrecip=new Map((h?.time??[]).map((time,i)=>[(time-3600)*1000,n(h.precipitation?.[i])]));
-            if(needWind) openWind=new Map((h?.time??[]).map((time,i)=>[time*1000,n(h.wind_direction_10m?.[i])]));
-          } catch (_) { /* amount can be unavailable while weather remains usable */ }
+            openWind=new Map((h?.time??[]).map((time,i)=>[time*1000,{speed:n(h.wind_speed_10m?.[i]),bearing:n(h.wind_direction_10m?.[i]),gust:n(h.wind_gusts_10m?.[i])}]));
+            openCurrentWind=body.current??null;
+          } catch (_) { /* Environment Canada remains usable if Open-Meteo is unavailable */ }
         }
       } else if(coords) {
-        const params=new URLSearchParams({...coords,timezone:this._timezone(),forecast_days:String(Math.min(16,c.forecast_days+1)),temperature_unit:'celsius',wind_speed_unit:'kmh',hourly:'temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,is_day',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'});
+        const params=new URLSearchParams({...coords,timezone:this._timezone(),forecast_days:String(Math.min(16,c.forecast_days+1)),temperature_unit:'celsius',wind_speed_unit:'kmh',hourly:'temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day',current:'wind_speed_10m,wind_direction_10m,wind_gusts_10m',daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'});
         try {
           const body=await fetchForecast(params);
           if(Array.isArray(body?.daily?.time)&&body.daily.time.length&&Array.isArray(body?.hourly?.time)&&body.hourly.time.length) data=body;
+          openCurrentWind=body.current??null;
         } catch (_) { /* fallback error is shown in the card */ }
       }
       if(request!==this._request) return;
       this._precip=ecPrecip;
       this._openPrecip=openPrecip;
       this._openWind=openWind;
+      this._openCurrentWind=openCurrentWind;
       this._ec=hasEc?forecast:null; this._ecNarrative=Array.isArray(forecast?.daily_forecast)?forecast.daily_forecast:null; this._alerts=alerts; this._data=data; this._lastFetch=Date.now(); this._error=!hasEc&&!data;
     } finally {
       this._loading=false; this._abort=null;
@@ -290,7 +295,7 @@ class WeatherForecastCard extends HTMLElement {
     const nowLocal=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
     const parts=Object.fromEntries(nowLocal.map(x=>[x.type,x.value])); const hourKey=`${parts.year}-${parts.month}-${parts.day}T${parts.hour}`;
     const hi=Array.isArray(h.time) ? Math.max(0,h.time.findIndex(x=>String(x).slice(0,13)===hourKey)) : 0;
-    const openHours=(h.time || []).map((time,i)=>({time,local:true,code:h.weather_code?.[i],day:h.is_day?.[i]!==0,temp:h.temperature_2m?.[i],pop:h.precipitation_probability?.[i],precip:n(h.precipitation?.[i+1]),precipSource:n(h.precipitation?.[i+1])===null?null:'Open-Meteo',wind:h.wind_speed_10m?.[i],bearing:h.wind_direction_10m?.[i],isNow:String(time).slice(0,13)===hourKey})).filter(x=>String(x.time).slice(0,13)>=hourKey).slice(0,c.hourly_hours);
+    const openHours=(h.time || []).map((time,i)=>({time,local:true,code:h.weather_code?.[i],day:h.is_day?.[i]!==0,temp:h.temperature_2m?.[i],pop:h.precipitation_probability?.[i],precip:n(h.precipitation?.[i+1]),precipSource:n(h.precipitation?.[i+1])===null?null:'Open-Meteo',wind:h.wind_speed_10m?.[i],bearing:h.wind_direction_10m?.[i],gust:h.wind_gusts_10m?.[i],windSource:'Open-Meteo',isNow:String(time).slice(0,13)===hourKey})).filter(x=>String(x.time).slice(0,13)>=hourKey).slice(0,c.hourly_hours);
 
     const openDays=(d.time || []).map((time,i)=>({time,code:d.weather_code?.[i],high:d.temperature_2m_max?.[i],low:d.temperature_2m_min?.[i],precip:d.precipitation_sum?.[i],pop:d.precipitation_probability_max?.[i],wind:d.wind_speed_10m_max?.[i],gust:d.wind_gusts_10m_max?.[i],bearing:d.wind_direction_10m_dominant?.[i],uv:d.uv_index_max?.[i],feelHigh:d.apparent_temperature_max?.[i],feelLow:d.apparent_temperature_min?.[i]})).filter(x=>x.time>=today);
 
@@ -306,14 +311,15 @@ class WeatherForecastCard extends HTMLElement {
     const start=Math.floor(Date.now()/3600000)*3600000;
     const ecHours=Array.isArray(this._ec?.hourly_forecast) ? this._ec.hourly_forecast.filter(x=>x && Number.isFinite(Date.parse(x.timestamp)) && Date.parse(x.timestamp)>=start).sort((a,b)=>Date.parse(a.timestamp)-Date.parse(b.timestamp)).map(x=>{
       const time=Date.parse(x.timestamp);
-      const ec=this._precip?.get(time), fallback=this._openPrecip?.get(time);
-      return {ec:true,time:x.timestamp,isNow:time<=Date.now() && time+3600000>Date.now(),condition:x.condition,iconCode:x.icon_code,temp:x.temperature,pop:x.precip_probability,wind:x.wind_speed,bearing:x.wind_direction,preciseBearing:this._openWind?.get(time),precip:ec??fallback??null,precipSource:ec!=null?'Environment Canada':fallback!=null?'Open-Meteo':null};
+      const ec=this._precip?.get(time), fallback=this._openPrecip?.get(time), modeled=this._openWind?.get(time), useModel=n(modeled?.speed)!==null;
+      return {ec:true,time:x.timestamp,isNow:time<=Date.now() && time+3600000>Date.now(),condition:x.condition,iconCode:x.icon_code,temp:x.temperature,pop:x.precip_probability,wind:useModel?modeled.speed:x.wind_speed,bearing:useModel?modeled.bearing:x.wind_direction,gust:useModel?modeled.gust:null,windSource:useModel?'Open-Meteo':'Environment Canada',preciseBearing:!useModel&&c.precise_wind===true?modeled?.bearing:null,precip:ec??fallback??null,precipSource:ec!=null?'Environment Canada':fallback!=null?'Open-Meteo':null};
     }) : [];
 
     const days=(this._ec?ecDays:openDays).slice(0,c.forecast_days); const hours=(this._ec?ecHours:openHours).slice(0,c.hourly_hours);
     const ha=(key,type,unit)=>units(a[key],a[unit],type);
     const available = !['unknown','unavailable'].includes(e.state);
-    return {e,a,days,hours,today,current,hi,h,available,high:first(days[0]?.high,this._sensor(c.high_entity,'temp','°C')),low:first(days[0]?.time===today?days[0]?.low:null,this._sensor(c.low_entity,'temp','°C')), temp:first(available?ha('temperature','temp','temperature_unit'):null,current.temperature_2m), humidity:first(available?n(a.humidity):null,current.relative_humidity_2m),pressure:first(available?ha('pressure','pressure','pressure_unit'):null,current.pressure_msl),wind:first(available?ha('wind_speed','wind','wind_speed_unit'):null,current.wind_speed_10m),gust:first(available?ha('wind_gust_speed','wind','wind_speed_unit'):null,current.wind_gusts_10m),bearing:first(available?a.wind_bearing:null,current.wind_direction_10m),uv:first(this._sensor(c.uv_index_entity),available?a.uv_index:null),visibility:first(this._sensor(c.visibility_entity,'distance','km'),available?units(a.visibility,a.visibility_unit,'distance'):null),dew:first(this._sensor(c.dew_point_entity,'temp','°C'),available?ha('dew_point','temp','temperature_unit'):null),pop:first(available?a.precipitation_probability:null,ecHours[0]?.pop,h.precipitation_probability?.[hi]),feels:first(this._sensor(c.wind_chill_entity,'temp','°C'),available?ha('apparent_temperature','temp','temperature_unit'):null,current.apparent_temperature),dailySource:this._ec?'Environment Canada':'Open-Meteo',hourlySource:this._ec?'Environment Canada':'Open-Meteo'};
+    const modelWind=this._openCurrentWind, useModelWind=n(modelWind?.wind_speed_10m)!==null;
+    return {e,a,days,hours,today,current,hi,h,available,high:first(days[0]?.high,this._sensor(c.high_entity,'temp','°C')),low:first(days[0]?.time===today?days[0]?.low:null,this._sensor(c.low_entity,'temp','°C')), temp:first(available?ha('temperature','temp','temperature_unit'):null,current.temperature_2m), humidity:first(available?n(a.humidity):null,current.relative_humidity_2m),pressure:first(available?ha('pressure','pressure','pressure_unit'):null,current.pressure_msl),wind:useModelWind?n(modelWind.wind_speed_10m):(available?ha('wind_speed','wind','wind_speed_unit'):null),gust:useModelWind?n(modelWind.wind_gusts_10m):(available?ha('wind_gust_speed','wind','wind_speed_unit'):null),bearing:useModelWind?n(modelWind.wind_direction_10m):(available?a.wind_bearing:null),windSource:useModelWind?'Open-Meteo':'Environment Canada',uv:first(this._sensor(c.uv_index_entity),available?a.uv_index:null),visibility:first(this._sensor(c.visibility_entity,'distance','km'),available?units(a.visibility,a.visibility_unit,'distance'):null),dew:first(this._sensor(c.dew_point_entity,'temp','°C'),available?ha('dew_point','temp','temperature_unit'):null),pop:first(available?a.precipitation_probability:null,ecHours[0]?.pop,h.precipitation_probability?.[hi]),feels:first(this._sensor(c.wind_chill_entity,'temp','°C'),available?ha('apparent_temperature','temp','temperature_unit'):null,current.apparent_temperature),dailySource:this._ec?'Environment Canada':'Open-Meteo',hourlySource:this._ec?'Environment Canada':'Open-Meteo'};
   }
   _metric(label,value,sub='') { return `<div class="metric"><span>${esc(label)}</span><strong>${esc(value)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</div>`; }
   _alert(id,level,label) {
@@ -375,7 +381,7 @@ class WeatherForecastCard extends HTMLElement {
       const bearing=compassDegrees(from);
       const direction=typeof from==='string'&&n(from)===null?compass(from):bearing===null?EMPTY:['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(bearing/22.5)%16];
       const windColor=speed===null?'':speed<15?'#69c5ef':speed<25?'#b4d77c':speed<35?'#f3c46b':speed<50?'#ef9368':'#ef7279';
-      const title=speed===null?'':`Wind ${num(speed)} km/h${direction===EMPTY?'':' from '+direction}${n(from)===null?'':' '+num(Math.round(bearing)%360,'°')}${supplemental?' (direction: Open-Meteo)':''}`;
+      const title=speed===null?'':`Wind ${num(speed)} km/h${direction===EMPTY?'':' from '+direction}${n(from)===null?'':' '+num(Math.round(bearing)%360,'°')}${n(x.gust)===null?'':`, gusts ${num(x.gust)} km/h`}${x.windSource?` · ${x.windSource}`:''}${supplemental?' (direction: Open-Meteo)':''}`;
       const wind=speed===null?'':`<div class="wind-cell" style="--wind-color:${windColor}" title="${esc(title)}" role="img" aria-label="${esc(title)}"><span class="wind-speed">${num(speed)}</span>${bearing===null?'':`<span class="wind-arrow" style="transform:rotate(${(bearing+180)%360}deg)"></span>`}</div>`;
       const amount=n(x.precip), pop=n(x.pop), amountText=amount===null?EMPTY:amount===0?'0 mm':amount<.1?'<0.1 mm':num(amount,' mm',1);
       return `<div class="hour ${x.isNow?'now':''}"><span title="${amount===null?'Hourly precipitation amount unavailable':esc((x.precipSource||model.hourlySource)+' precipitation amount')}">${this._config.show_chart===false?num(x.temp,'°')+' · ':''}${esc(amountText)}</span><small aria-label="${pop===null?'Precipitation chance unavailable':num(pop,'%')+' chance of precipitation'}">${pop===null?EMPTY:num(pop,'%')}</small>${wind}</div>`;
@@ -826,7 +832,7 @@ class WeatherForecastCard extends HTMLElement {
       const observationRaw=validText(this._state(c.observation_time_entity)); const observation=Number.isFinite(Date.parse(observationRaw))?new Intl.DateTimeFormat('en-CA',{timeZone:this._timezone(),month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(observationRaw)):observationRaw;
       const wIcon=weatherIcon(...currentCond,'hero');
       const metrics=[];
-      if(n(m.wind)!==null) metrics.push(this._popupMetric('wind','Wind',`${num(m.wind,' km/h')} ${compass(m.bearing)===EMPTY?'':compass(m.bearing)}`,n(m.gust)!==null?`Gust ${num(m.gust,' km/h')}`:''));
+      metrics.push(this._popupMetric('wind',m.windSource==='Open-Meteo'?'Wind (model)':'Wind',`Current ${num(m.wind,' km/h')}${compass(m.bearing)===EMPTY?'':' '+compass(m.bearing)}`,`Gusts ${num(m.gust,' km/h')}`));
       if(n(m.humidity)!==null) metrics.push(this._metric('Humidity',num(m.humidity,'%')));
       if(n(m.pressure)!==null) metrics.push(this._metric('Pressure',`${num(m.pressure,' hPa')}${arrow}`));
       if(n(m.dew)!==null) metrics.push(this._metric('Dew point',num(m.dew,'°')));
@@ -853,7 +859,7 @@ class WeatherForecastCard extends HTMLElement {
       const normal=normH!==null||normL!==null?`<div class="normal">Normal ${normH!==null?`H: ${num(normH,'°')}`:''} ${normL!==null?`L: ${num(normL,'°')}`:''}</div>`:'';
       const checked=this._lastFetch?new Intl.DateTimeFormat('en-CA',{timeZone:this._timezone(),month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(this._lastFetch)):'';
       const source=this._ec?'Forecast: Environment Canada':this._data?'Forecast: Open-Meteo — different source/model':this._loading?'Forecast: loading':'Forecast: unavailable';
-      body=`${alerts}${this._outlook(m)?`<div class="precip-outlook">${esc(this._outlook(m))}</div>`:''}<section class="hero"><div class="eyebrow">${esc(c.location_label??m.a.friendly_name??e.entity_id??'Weather')}${observation?` · Observed ${esc(observation)}`:''}</div><div class="hero-main"><div>${temp}<div class="condition">${esc(currentCond[1])}</div>${highlow}${normal}</div><div class="hero-icon">${wIcon}</div></div>${summary?`<p class="outlook"><b>Tonight</b> ${esc(summary.replace(/^tonight[.:,]?\s*/i,''))}</p>`:''}<div class="metrics">${metrics.join('')}</div></section><section class="section"><h2>Hourly forecast</h2>${this._hourly(m)}</section><section class="section daily"><h2>${c.forecast_days}-day forecast</h2>${days||(this._loading?'<div class="skeleton"></div>':'<div class="empty">Daily forecast unavailable</div>')}</section>${this._error?'<div class="fetch-error" role="status">Forecast unavailable — check network</div>':''}<div class="attribution"><button class="refresh" type="button" ${this._loading?'disabled':''}>Refresh</button> Current: Environment Canada · ${source}${observation?` · Observed ${esc(observation)}`:''}${checked?` · Forecast checked ${esc(checked)}`:''}${c.alerts_config_entry_id&&!this._alerts&&!this._loading?' · Enhanced alerts unavailable':''}</div>`;
+      body=`${alerts}${this._outlook(m)?`<div class="precip-outlook">${esc(this._outlook(m))}</div>`:''}<section class="hero"><div class="eyebrow">${esc(c.location_label??m.a.friendly_name??e.entity_id??'Weather')}${observation?` · Observed ${esc(observation)}`:''}</div><div class="hero-main"><div>${temp}<div class="condition">${esc(currentCond[1])}</div>${highlow}${normal}</div><div class="hero-icon">${wIcon}</div></div>${summary?`<p class="outlook"><b>Tonight</b> ${esc(summary.replace(/^tonight[.:,]?\s*/i,''))}</p>`:''}<div class="metrics">${metrics.join('')}</div></section><section class="section"><h2>Hourly forecast</h2>${this._hourly(m)}</section><section class="section daily"><h2>${c.forecast_days}-day forecast</h2>${days||(this._loading?'<div class="skeleton"></div>':'<div class="empty">Daily forecast unavailable</div>')}</section>${this._error?'<div class="fetch-error" role="status">Forecast unavailable — check network</div>':''}<div class="attribution"><button class="refresh" type="button" ${this._loading?'disabled':''}>Refresh</button> Current conditions: Environment Canada · ${source} · Current wind: ${esc(m.windSource)}${m.hours.some(x=>x.windSource==='Open-Meteo')?' · Hourly wind: Open-Meteo (modeled; EC fallback)':''}${observation?` · Observed ${esc(observation)}`:''}${checked?` · Forecast checked ${esc(checked)}`:''}${c.alerts_config_entry_id&&!this._alerts&&!this._loading?' · Enhanced alerts unavailable':''}</div>`;
     }
     const html=`<ha-card>${body}</ha-card>`;
     if(html===this._lastHtml) return;
