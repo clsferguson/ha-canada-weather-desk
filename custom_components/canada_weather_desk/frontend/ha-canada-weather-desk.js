@@ -832,7 +832,7 @@ class WeatherForecastCard extends HTMLElement {
       const observationRaw=validText(this._state(c.observation_time_entity)); const observation=Number.isFinite(Date.parse(observationRaw))?new Intl.DateTimeFormat('en-CA',{timeZone:this._timezone(),month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(observationRaw)):observationRaw;
       const wIcon=weatherIcon(...currentCond,'hero');
       const metrics=[];
-      metrics.push(this._popupMetric('wind',m.windSource==='Open-Meteo'?'Wind (model)':'Wind',`Current ${num(m.wind,' km/h')}${compass(m.bearing)===EMPTY?'':' '+compass(m.bearing)}`,`Gusts ${num(m.gust,' km/h')}`));
+      metrics.push(this._popupMetric('wind','Wind',`${num(m.wind,' km/h')}${compass(m.bearing)===EMPTY?'':' '+compass(m.bearing)}`,`Gusts ${num(m.gust,' km/h')}`));
       if(n(m.humidity)!==null) metrics.push(this._metric('Humidity',num(m.humidity,'%')));
       if(n(m.pressure)!==null) metrics.push(this._metric('Pressure',`${num(m.pressure,' hPa')}${arrow}`));
       if(n(m.dew)!==null) metrics.push(this._metric('Dew point',num(m.dew,'°')));
